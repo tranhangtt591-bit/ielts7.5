@@ -52,32 +52,56 @@ const TIRED = [
   {id:'t1', t:'Nghe 3 phút', m:3, s:'L', d:'Nghe một đoạn tiếng Anh bất kỳ, không cần chép. Xong là được.'},
   {id:'t2', t:'Shadowing 1 câu', m:2, s:'S', d:'Nghe 1 câu, nhại lại 3 lần.'},
 ];
+const P1T = ['Quê hương','Nơi ở','Công việc hoặc việc học','Thời gian rảnh','Âm nhạc','Đọc sách','Phim ảnh','Đồ ăn','Mua sắm','Thời tiết','Du lịch','Điện thoại','Mạng xã hội','Thể thao','Bạn bè','Gia đình','Ngày lễ','Quần áo','Thiên nhiên','Trường học','Giao thông','Nghệ thuật','Giấc ngủ','Học ngoại ngữ'];
+const P2C = ['một người (dùng chuyện về Chanh)','một nơi chốn','một đồ vật','một trải nghiệm hoặc sự kiện','một sở thích hoặc hoạt động','công nghệ hoặc mạng xã hội'];
+const T2 = ['Opinion (agree/disagree)','Discussion (both views)','Advantages/disadvantages','Problem/solution','Two-part question'];
+const T1 = ['Line graph','Bar chart','Pie chart','Table','Map','Process'];
+const SRC = ['BBC 6 Minute English','TED-Ed','một đoạn trong đề Cam đã làm','podcast hoặc kênh YouTube bạn thích'];
+const camL = w => w > 40 ? 'một đề Cam bạn chưa làm' : `Cam ${11 + Math.floor((w-1)/4)} Test ${(w-1)%4 + 1}`;
+const camR = w => { const k = Math.floor((w-1)/2); return k > 39 ? 'một đề Cam bạn chưa làm' : `Cam ${20 - Math.floor(k/4)} Test ${k%4 + 1}`; };
+const CHECKS = [3, 6, 9];
+const blockTarget = p => p === 0 ? 4 : 5;
+function coreFor(s){
+  const i = Math.max(0, diffDays(S.start, s));
+  return CORE.map(x => x.id === 'q1' ? {...x, d: `Chủ đề hôm nay: ${P1T[i % P1T.length]}. ` + x.d}
+    : x.id === 'listen' ? {...x, d: `Gợi ý nguồn: ${SRC[i % SRC.length]}. ` + x.d} : x);
+}
 function blockFor(s){
   const p = phaseIdx(s), w = weekNo(s), wd = dow(s);
   const len = w <= 2 ? 30 : ({60:30, 90:45, 120:60})[S.mins] || 45;
+  if (wd === 6) for (const m of CHECKS) { const c = monthAt(m), k = diffDays(c, s); if (k >= 0 && k < 7)
+    return {id:'block', s:'O', m:150, t:`Thi thử mốc tháng ${m}`, d:`Làm đề đầy đủ như thi thật: Listening, Reading, Writing (Speaking làm hôm sau). Ghi điểm từng kỹ năng và Overall ở tab Báo cáo. Mục tiêu overall ${PHASES[m/3 - 1].tg.O.toFixed(1)}.`}; }
+  const prev = w > 1 ? camL(w-1) : 'Cam 10 Test 1';
   const B = {
-    1:{s:'S', t:'Speaking: 1 câu, 3 vòng', d:'Nói lần 1 → nhờ AI chữa → đọc to bản sửa → nói lại theo 4–3–2. Lưu 3–5 cụm hay vào Anki.'},
-    2:{s:'L', t:'Listening: 1 video 5–10 phút', d:'Lần 1 không phụ đề, ghi ý chính. Lần 2 có phụ đề, sửa ý. Cuối cùng tóm tắt lại bằng lời và ghi âm.'},
-    3:{s:'L', t:'Listening: 1–2 section Cam', d:'Làm 1–2 section có bấm giờ. Chữa bằng transcript: vì sao sai (từ lạ, nối âm, bẫy đổi ý). Chép chính tả câu sai.'},
-    4:{s:'S', t:'Speaking Part 2: 1 câu chuyện', d:'Chọn 1 câu chuyện trong kho, ghi khung 5 ý, nói 2 phút rồi luyện 4–3–2.'},
-    5: w % 2
-      ? {s:'R', t:'Reading: 1 bài đọc bấm giờ', d:'Làm 1 passage trong 20 phút. Chữa: vì sao sai, gạch từ mới, tóm mỗi đoạn bằng 1 câu.'}
-      : (p === 0
-        ? {s:'W', t:'Writing: dịch ngược bài mẫu', d:'Dịch 1 đoạn bài mẫu 8.0 sang tiếng Việt. Lần sau dịch lại sang tiếng Anh và so với bản gốc.'}
-        : {s:'W', t:'Writing: 1 bài Task 2', d:'Viết 40 phút, nhờ AI chấm theo 4 tiêu chí, rồi viết lại đoạn yếu nhất.'}),
+    1: p === 0 ? {s:'S', t:'Speaking Part 1: 3 câu, 3 vòng', d:`Chủ đề: ${P1T[(w*3) % P1T.length]}. Nói lần 1 → nhờ AI chữa → đọc to bản sửa → nói lại theo 4–3–2. Lưu 3–5 cụm hay vào Anki.`}
+      : p === 1 ? {s:'S', t:'Speaking Part 1 + Part 3', d:`Chủ đề: ${P1T[(w*3) % P1T.length]}. 3 câu Part 1 và 2 câu Part 3, mỗi câu 3 vòng. Part 3 dùng khung: quan điểm, giải thích, ví dụ, mặt khác.`}
+      : {s:'S', t:'Speaking: thi thử đủ 3 phần', d:'Bốc đề Part 1, 2, 3 chưa luyện, nói liền 12–14 phút và ghi âm. Nhờ chấm, ghi điểm Speaking lần 1, chọn 1 lỗi để sửa trong tuần.'},
+    2: p === 3 ? {s:'L', t:'Ôn lỗi sai', d:'Xem lại sổ lỗi sai và các đoạn nghe sai trong tháng. Nghe lại, chép chính tả, shadowing đúng những đoạn đó.'}
+      : {s:'L', t:'Listening: 1 video 5–10 phút', d:'Lần 1 không phụ đề, ghi ý chính. Lần 2 có phụ đề, sửa ý. Cuối cùng tóm tắt lại bằng lời và ghi âm.'},
+    3: (p >= 1 && w % 2 === 0)
+      ? {s:'R', m:60, t:`Đề Reading: ${camR(w)}`, d:'Làm 60 phút như thi thật, chấm điểm. Chữa từng câu sai: đọc lại đoạn chứa đáp án, gạch từ đồng nghĩa (paraphrase). Ghi điểm.'}
+      : {s:'L', t:'Nghe kỹ: Section 3–4', d:`Dùng ${prev}. Nghe lại Section 3–4, chép chính tả những câu chứa đáp án sai, rồi shadowing 1 đoạn.`},
+    4: {s:'S', t:'Speaking Part 2: 1 câu chuyện', d:`Chuyện về ${P2C[(w-1) % P2C.length]}. Ghi khung 5 ý, nói 2 phút, luyện 4–3–2, rồi thử bẻ chuyện đó cho 1 đề khác.`},
+    5: p === 0
+      ? (w % 2 ? {s:'R', t:'Reading: 1 bài đọc bấm giờ', d:'Làm 1 passage trong 20 phút. Chữa: vì sao sai, gạch từ mới, tóm mỗi đoạn bằng 1 câu.'}
+               : {s:'W', t:'Writing: dịch ngược bài mẫu', d:`Dạng ${T2[(w/2) % T2.length]}. Dịch 1 đoạn bài mẫu 8.0 sang tiếng Việt, lần sau dịch lại sang tiếng Anh và so với bản gốc.`})
+      : p >= 2 ? {s:'W', m:60, t:'Writing: Task 1 + Task 2 (60 phút)', d:`Task 1: ${T1[w % T1.length]}. Task 2: ${T2[w % T2.length]}. Viết đúng 60 phút, nhờ chấm, ghi điểm Writing.`}
+      : (w % 2 ? {s:'W', t:`Writing Task 2: ${T2[w % T2.length]}`, d:'Lập dàn ý 5 phút, viết 40 phút. Nhờ AI chấm 4 tiêu chí, viết lại đoạn yếu nhất. Mỗi tháng gửi 1 bài cho người thật chấm.'}
+               : {s:'W', t:`Writing Task 1: ${T1[w % T1.length]}`, d:'Viết 20 phút: mở bài, tổng quan, 2 đoạn chi tiết. Nhờ AI chấm, viết lại phần tổng quan.'}),
     6: p >= 2
-      ? {s:'O', t:'Thi thử đầy đủ', d:'Làm 1 đề đầy đủ như thi thật. Ghi điểm từng kỹ năng ở tab Báo cáo.', m:90}
-      : {s:'L', t:'Đề Listening (Cam)', d:'Làm 1 đề như thi thật, chấm điểm, nghe lại câu sai, xem transcript, chép chính tả đoạn sai. Ghi điểm.', m:45},
+      ? {s:'O', m:100, t:`Thi thử Listening + Reading: ${camL(w)}`, d:'Làm như thi thật, chấm điểm và ghi điểm từng kỹ năng. Chữa câu sai trong tuần.'}
+      : {s:'L', m:45, t:`Đề Listening: ${camL(w)}`, d:'Làm như thi thật, chấm điểm, nghe lại câu sai, xem transcript, chép chính tả đoạn sai. Ghi điểm Listening.'},
   }[wd];
   if (!B) return null;
   return {...B, id:'block', m: B.m || len};
 }
+const weekBlocks = mon => [0,1,2,3,4,5].filter(i => doneSet(addDays(mon, i)).has('block')).length;
 function tasksFor(s){
   const day = S.days[s] || {};
   if (dow(s) === 0) return [{id:'review', t:'Xem báo cáo tuần', m:5, s:'-', d:'Mở tab Báo cáo, đọc kết luận và chọn 1 điều cần sửa cho tuần sau. Hôm nay là ngày nghỉ.'}];
   if (day.tired) return TIRED;
   const b = blockFor(s);
-  return b ? [...CORE, b] : CORE;
+  return b ? [...coreFor(s), b] : coreFor(s);
 }
 const doneSet = s => new Set((S.days[s] || {}).done || []);
 function counted(s){ // ngày được tính vào chuỗi
@@ -94,6 +118,7 @@ function xpOf(s){
   let x = 0;
   list.forEach(t => { if (done.has(t.id)) x += d.tired ? 5 : t.m; });
   if (counted(s) && !d.tired && dow(s) !== 0) x += 10;
+  x += Math.round((d.xl || 0) / 3);
   return x;
 }
 const totalXP = () => Object.keys(S.days).reduce((a, s) => a + xpOf(s), 0);
@@ -143,14 +168,22 @@ function setupView(){
 }
 
 // ===== Hôm nay =====
+function checkBanner(s){
+  if (s !== today()) return '';
+  for (const m of CHECKS) { const c = monthAt(m), k = diffDays(s, c);
+    if (k > 0 && k <= 7) return `<div class="banner"><b>Còn ${k} ngày đến mốc tháng ${m} (${short(c)}).</b> Thứ 7 đầu tiên từ ngày đó là buổi thi thử đầy đủ. Tuần này ngủ đủ, ôn lỗi sai, không học thêm nội dung mới.</div>`;
+    if (k <= 0 && k > -7 && !S.scores.some(x => x.k === 'O' && x.d >= addDays(c, -7))) return `<div class="banner"><b>Tuần thi thử mốc tháng ${m}.</b> Làm đề đầy đủ vào thứ 7 rồi ghi điểm Overall ở tab Báo cáo.</div>`; }
+  return '';
+}
 function todayView(){
   const t = today(), s = viewDay, list = tasksFor(s), done = doneSet(s), day = S.days[s] || {};
   const st = streakInfo(), xp = totalXP(), lv = Math.floor(xp/300) + 1, lvp = (xp % 300) / 3;
   const p = phaseIdx(s), w = weekNo(s), y = addDays(t, -1);
+  const wb = weekBlocks(monday(s)), bt = blockTarget(p), xl = day.xl || 0;
   const doneMin = list.filter(x => done.has(x.id)).reduce((a, x) => a + x.m, 0), allMin = list.reduce((a, x) => a + x.m, 0);
   let banner = '';
   if (s === t && counted(t)) banner = `<div class="banner ok"><b>Xong phần cam kết hôm nay.</b> ${list.length > 3 && !done.has('block') ? 'Còn sức thì làm thêm khối học sâu để lấy thêm XP.' : 'Nghỉ ngơi thôi.'}</div>`;
-  else if (s === t && S.start < t && dow(y) !== 0 && !counted(y)) banner = `<div class="banner"><b>Hôm qua bạn nghỉ.</b> Không sao, chỉ đừng nghỉ 2 ngày liền. Mệt thì bật "Ngày mệt", 5 phút là đủ.</div>`;
+  else if (s === t && base() < t && dow(y) !== 0 && !counted(y)) banner = `<div class="banner"><b>Hôm qua bạn nghỉ.</b> Không sao, chỉ đừng nghỉ 2 ngày liền. Mệt thì bật "Ngày mệt", 5 phút là đủ.</div>`;
   const canPrev = diffDays(s, t) < 3 && s > base(), canNext = s < t;
   return `<div class="top"><div>
       <p class="mut">Tuần ${w} · Giai đoạn ${p+1}: ${PHASES[p].n}</p>
@@ -162,9 +195,15 @@ function todayView(){
     <div><b>${doneMin}/${allMin}</b><span>phút hôm nay</span></div>
   </div>
   <div class="bar" title="Tiến tới cấp ${lv+1}"><i style="width:${lvp}%"></i></div>
-  ${banner}
+  ${banner}${checkBanner(s)}
+  <div class="card"><div class="row" style="justify-content:space-between"><b>Khối thêm tuần này</b><b>${wb}/${bt}</b></div>
+    <div class="bar" style="margin-top:8px"><i style="width:${Math.min(100, wb/bt*100)}%;background:var(--ok)"></i></div>
+    <p class="mut" style="margin-top:6px">${wb >= bt ? 'Đạt mục tiêu tuần. Rất tốt!' : `Còn ${bt - wb} khối nữa để đạt mục tiêu tuần.`}</p></div>
   ${dow(s) !== 0 ? `<label class="switch"><span><b>Ngày mệt</b><br><span class="mut">Chỉ 2 việc nhỏ, vẫn giữ chuỗi</span></span><input type="checkbox" id="tired" ${day.tired?'checked':''}></label>` : ''}
   <div id="list">${list.map((x, i) => taskHTML(x, done.has(x.id), i)).join('')}</div>
+  <div class="card"><b>Nghe thêm lúc rảnh tay</b><p class="mut">Podcast, YouTube khi đi đường hay nấu ăn. Cứ 3 phút được 1 XP.</p>
+    <div class="row" style="margin-top:8px"><button class="btn" data-xl="15">+15 phút</button><button class="btn" data-xl="30">+30 phút</button>${xl ? `<button class="btn" data-xl="-15" aria-label="Bớt 15 phút">−15</button>` : ''}</div>
+    ${xl ? `<p style="margin-top:8px"><b>Hôm nay đã nghe thêm ${xl} phút.</b></p>` : ''}</div>
   ${s !== t ? `<p class="mut">Bạn đang xem ${vnDate(s)}. Có thể tick bù việc đã làm trong 3 ngày gần nhất.</p>` : ''}`;
 }
 function taskHTML(x, d, i){
@@ -200,9 +239,16 @@ function planView(){
   <h2>Lịch tuần</h2>
   <div class="card" style="font-size:15px">
     <p><b>Mỗi ngày (cam kết, 35 phút):</b> nghe và chép chính tả, shadowing, nói 1 câu hỏi mới, Anki 5 phút.</p>
-    <p><b>Khối thêm:</b> T2 Speaking · T3 Listening video · T4 Listening Cam · T5 Part 2 · T6 Reading hoặc Writing (xen kẽ tuần) · T7 Đề Listening · CN nghỉ.</p>
-    <p class="mut">Khoảng 70% thời gian dành cho Nghe và Nói.</p>
-    <p class="mut">Tuần 1–2 khối thêm chỉ 30 phút. Sau đó theo thời gian bạn chọn.</p>
+    <p><b>Khối thêm, mục tiêu ${blockTarget(p)} khối mỗi tuần:</b></p>
+    <ul class="ol">${[
+      ['T2', ['Speaking Part 1','Speaking Part 1 + 3','Thi thử Speaking','Thi thử Speaking'][p]],
+      ['T3', p === 3 ? 'Ôn lỗi sai' : 'Listening qua video'],
+      ['T4', p === 0 ? 'Nghe kỹ Section 3–4' : 'Nghe kỹ / đề Reading (xen kẽ tuần)'],
+      ['T5', 'Speaking Part 2'],
+      ['T6', p === 0 ? 'Reading / dịch ngược Writing (xen kẽ)' : p === 1 ? 'Writing Task 2 / Task 1 (xen kẽ)' : 'Writing Task 1 + 2 (60 phút)'],
+      ['T7', p >= 2 ? 'Thi thử Listening + Reading' : 'Đề Listening Cam'],
+    ].map(([d, x]) => `<li><b>${d}:</b> ${x}</li>`).join('')}</ul>
+    <p class="mut">Tuần 1–2 khối thêm chỉ 30 phút. Khoảng 70% thời gian dành cho Nghe và Nói. Thứ 7 sau mốc tháng 3, 6, 9 là buổi thi thử đầy đủ.</p>
   </div>`;
 }
 
@@ -218,6 +264,7 @@ function weekStats(mon){
     if (dow(s) !== 0) { active++; planned += list.filter(x => x.id !== 'block').length; }
     list.forEach(x => { if (dset.has(x.id)) { if (dow(s) !== 0 && x.id !== 'block') done++; if (x.id === 'block') extra++; if (mins[x.s] !== undefined) mins[x.s] += x.m; } });
     if (dow(s) !== 0 && counted(s)) days++;
+    mins.L += (S.days[s] || {}).xl || 0;
   }
   const pct = planned ? Math.round(done / planned * 100) : 0;
   return {planned, done, days, active, pct, mins, extra};
@@ -236,6 +283,8 @@ function reportView(){
   const tiredN = [...Array(7)].filter((_, i) => (S.days[addDays(mon, i)] || {}).tired).length;
   if (tiredN >= 3) tip.push(`Có ${tiredN} ngày mệt. Thử học vào buổi sáng, hoặc giảm thời gian học trong Cài đặt.`);
   if (known.length && known[0].gap > 0) tip.push(`Kỹ năng cần ưu tiên: ${SK[known[0].k]} (đang ${known[0].v.toFixed(1)}, mốc giai đoạn ${tg[known[0].k].toFixed(1)}).`);
+  const wbk = weekBlocks(mon), btg = blockTarget(p);
+  if (W.active >= 5 && wbk < btg) tip.push(`Tuần này làm ${wbk}/${btg} khối thêm. Các khối thêm là phần quyết định band, thử cố định giờ cho chúng (ví dụ 19:30 các ngày T2–T5).`);
   const tot = Object.values(W.mins).reduce((a, b) => a + b, 0);
   if (tot >= 60 && (W.mins.L + W.mins.S) / tot < 0.6) tip.push('Nghe và Nói đang dưới 60% thời gian học. Tuần sau ưu tiên các khối Listening và Speaking.');
   if (!S.scores.some(x => x.d >= mon && x.d <= sun)) tip.push('Tuần này chưa ghi điểm nào. Ghi ít nhất 1 điểm Speaking lần 1 để theo dõi band thật.');
@@ -248,7 +297,7 @@ function reportView(){
     <div class="daynav"><button data-week="-1" aria-label="Tuần trước">‹</button><button data-week="1" ${canNext?'':'disabled'} aria-label="Tuần sau">›</button></div></div>
   <div class="stat">
     <div><b>${W.days}/${W.active || 6}</b><span>ngày giữ cam kết</span></div>
-    <div><b>${W.pct}%</b><span>việc cam kết đã xong</span></div>
+    <div><b>${W.pct}%</b><span>cam kết · ${weekBlocks(mon)}/${blockTarget(p)} khối thêm</span></div>
     <div><b>${Object.values(W.mins).reduce((a, b) => a + b, 0)}</b><span>phút học</span></div>
   </div>
   ${tip.length ? `<div class="card"><b>Gợi ý cho tuần sau</b><ul class="ol">${tip.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
@@ -275,7 +324,7 @@ function reportText(){
   const mon = repWeek || monday(today()), W = weekStats(mon), p = phaseIdx(today());
   const sc = ['L','R','W','S','O'].map(k => { const l = latest(k); return `${SK[k]}: ${l ? l.b.toFixed(1) : 'chưa có'} (mốc ${PHASES[p].tg[k].toFixed(1)})`; }).join('; ');
   return `Báo cáo IELTS tuần ${vnDate(mon)}–${vnDate(addDays(mon, 6))}, tuần ${weekNo(mon)}/52, giai đoạn ${p+1} (${PHASES[p].n}).
-Giữ cam kết ${W.days}/${W.active} ngày, hoàn thành ${W.pct}% việc, ${Object.values(W.mins).reduce((a, b) => a + b, 0)} phút học (${Object.entries(W.mins).filter(([, v]) => v).map(([k, v]) => SK[k] + ' ' + v + "'").join(', ')}).
+Giữ cam kết ${W.days}/${W.active} ngày, hoàn thành ${W.pct}% việc cam kết, ${weekBlocks(mon)}/${blockTarget(p)} khối thêm, ${Object.values(W.mins).reduce((a, b) => a + b, 0)} phút học (${Object.entries(W.mins).filter(([, v]) => v).map(([k, v]) => SK[k] + ' ' + v + "'").join(', ')}).
 Điểm gần nhất: ${sc}.
 Chuỗi hiện tại: ${streakInfo().cur} ngày. Hãy nhận xét và gợi ý kế hoạch tuần sau giúp mình.`;
 }
@@ -358,6 +407,7 @@ document.addEventListener('click', async e => {
     if (!before && counted(viewDay)) navigator.vibrate?.(30);
     return;
   }
+  if (d.xl) { const day = S.days[viewDay] || (S.days[viewDay] = {done:[]}); day.xl = Math.max(0, (day.xl || 0) + (+d.xl)); save(); const y = window.scrollY; render(); window.scrollTo(0, y); return; }
   if (d.open) { openTask = openTask === d.open ? null : d.open; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
   if (d.day) { viewDay = addDays(viewDay, +d.day); if (viewDay > today()) viewDay = today(); render(); return; }
   if (d.week) { const m = addDays(repWeek || monday(today()), 7 * d.week); repWeek = m > monday(today()) ? null : m; render(); return; }

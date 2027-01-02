@@ -25,6 +25,7 @@ function load(){
   try { S = JSON.parse(localStorage.getItem(KEY)) || null; } catch { S = null; }
   if (S && !S.since) S.since = Object.keys(S.days || {}).sort()[0] || today();
   if (!S) S = {v:1, setup:false, start:'2026-12-14', band:5.5, mins:90, days:{}, scores:[], rewards:DEFAULT_REWARDS.map(r=>({...r})), claimed:{}};
+  ensureTalk();
 }
 const base = () => (S.since && S.since > S.start) ? S.since : S.start;
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
@@ -100,8 +101,7 @@ function tasksFor(s){
   const day = S.days[s] || {};
   if (dow(s) === 0) return [{id:'review', t:'Xem báo cáo tuần', m:5, s:'-', d:'Mở tab Báo cáo, đọc kết luận và chọn 1 điều cần sửa cho tuần sau. Hôm nay là ngày nghỉ.'}];
   if (day.tired) return TIRED;
-  const b = blockFor(s);
-  return b ? [...coreFor(s), b] : coreFor(s);
+  return [...coreFor(s), talkFor(s), blockFor(s)].filter(Boolean);
 }
 const doneSet = s => new Set((S.days[s] || {}).done || []);
 function counted(s){ // ngày được tính vào chuỗi
@@ -114,7 +114,7 @@ function counted(s){ // ngày được tính vào chuỗi
 function xpOf(s){
   const d = S.days[s]; if (!d) return 0;
   const done = new Set(d.done || []);
-  const list = dow(s) === 0 ? tasksFor(s) : (d.tired ? TIRED : [...CORE, blockFor(s)].filter(Boolean));
+  const list = dow(s) === 0 ? tasksFor(s) : (d.tired ? TIRED : [...CORE, talkFor(s), blockFor(s)].filter(Boolean));
   let x = 0;
   list.forEach(t => { if (done.has(t.id)) x += d.tired ? 5 : t.m; });
   if (counted(s) && !d.tired && dow(s) !== 0) x += 10;
@@ -136,6 +136,96 @@ function streakInfo(){
   }
   cur = run;
   return {cur, best, frozen, missed};
+}
+
+// ===== Lộ trình giao tiếp 24 tuần =====
+// Mỗi tuần: [chủ đề, câu để nói 4–3–2, tình huống đóng vai, 3 thứ tả không gọi tên, 4 cụm kèm nghĩa]
+const TALK = [
+  {n:'Hết bí từ', lv:'B1+', goal:'Khi quên từ vẫn nói tiếp được: nói vòng, dùng từ đơn giản hơn, câu giờ tự nhiên.', check:'Tả 5 đồ vật không gọi tên, mỗi thứ 30 giây, không dừng quá 3 giây.', w:[
+    ['Đồ vật trong nhà','Món đồ bạn dùng nhiều nhất trong nhà','Vào cửa hàng hỏi mua một món mà bạn quên tên',['quạt máy','ổ khóa','cái rây'],[["It's something you use to…",'Nó là thứ dùng để…'],["What's the word for…?",'Từ để chỉ… là gì nhỉ?'],["It's a kind of…",'Nó là một loại…'],['It looks like…','Trông nó giống…']]],
+    ['Ăn uống','Món bạn có thể ăn cả tuần','Gọi món và hỏi kỹ món ăn có gì',['bánh xèo','nước mắm','đũa'],[["It's made with…",'Món này làm từ…'],["I'm in the mood for…",'Mình đang thèm…'],["It's a bit too… for me",'Hơi quá… với mình'],['How can I put this?','Nói thế nào nhỉ?']]],
+    ['Một ngày của bạn','Một ngày nghỉ bình thường của bạn','Hẹn bạn đi cà phê, phải đổi giờ hai lần',['báo thức','áo mưa','kẹt xe'],[['I usually end up + V-ing','Rốt cuộc mình thường…'],['It depends on…','Còn tùy vào…'],["Let me think for a second",'Để mình nghĩ một chút'],['Does … work for you?','… có tiện cho bạn không?']]],
+    ['Người quanh bạn','Một người bạn rất quý','Giới thiệu hai người bạn với nhau',['hàng xóm','người hướng nội','bạn thân từ nhỏ'],[['We get along really well','Bọn mình rất hợp nhau'],["She's the kind of person who…",'Cô ấy là kiểu người mà…'],['What I mean is…','Ý mình là…'],['We go way back','Bọn mình quen nhau lâu lắm rồi']]],
+  ]},
+  {n:'Kể chuyện', lv:'B2 đầu', goal:'Kể chuyện đã xảy ra, giữ đúng thì quá khứ, có mở đầu, cao trào và kết.', check:'Kể 1 chuyện có thật trong 2 phút. Nghe lại: sai thì quá khứ tối đa 3 lần.', w:[
+    ['Chuyện vui','Một lần bạn cười không ngừng được','Kể cho bạn nghe chuyện vừa xảy ra hôm qua',['rạp xiếc','trò đùa','ảnh dìm hàng'],[['You won\'t believe what happened','Bạn sẽ không tin chuyện này đâu'],['It turned out that…','Hóa ra là…'],['Out of nowhere,…','Tự nhiên…'],["I couldn't stop laughing",'Mình cười không ngừng được']]],
+    ['Chuyến đi','Một chuyến đi bạn nhớ mãi','Mất hành lý ở sân bay, nhờ nhân viên giúp',['vali','hướng dẫn viên','đèo'],[['I was about to … when…','Mình đang định… thì…'],['We ended up + V-ing','Cuối cùng bọn mình…'],['It was totally worth it','Rất đáng'],['The best part was…','Phần hay nhất là…']]],
+    ['Sự cố','Một lần mọi thứ đi sai kế hoạch','Trả lại món hàng bị lỗi',['thủng lốp','mất điện','hóa đơn'],[['To make matters worse,…','Tệ hơn nữa là…'],['Luckily,…','May mà…'],["There's something wrong with…",'… có vấn đề'],['I learned my lesson','Mình rút ra bài học rồi']]],
+    ['Ngày xưa và bây giờ','Bạn đã thay đổi thế nào trong 5 năm','Gặp lại bạn cũ sau nhiều năm',['trò ô ăn quan','album ảnh','đồng phục'],[['I used to…, but now…','Trước đây mình…, giờ thì…'],['Back then,…','Hồi đó…'],["It's been ages!",'Lâu quá rồi!'],["I've grown to like…",'Dần dần mình thấy thích…']]],
+  ]},
+  {n:'Hội thoại hai chiều', lv:'B2', goal:'Không chỉ trả lời: biết phản ứng, hỏi lại, chuyển chủ đề và giữ câu chuyện tiếp diễn.', check:'Nói chuyện 10 phút với người thật hoặc AI giọng nói, tự đặt ít nhất 6 câu hỏi.', w:[
+    ['Làm quen','Giới thiệu bản thân mà không nhắc đến công việc','Bắt chuyện với người lạ ở một buổi tiệc',['danh thiếp','sự im lặng ngại ngùng','câu lạc bộ'],[['How do you know…?','Sao bạn quen…?'],['Same here!','Mình cũng vậy!'],['How about you?','Còn bạn thì sao?'],['It was lovely talking to you','Rất vui được nói chuyện với bạn']]],
+    ['Phim, nhạc, mạng xã hội','Thứ gần đây bạn xem và muốn giới thiệu','Rủ bạn xem phim, hai người khác gu',['phụ đề','phim truyền hình dài tập','người có ảnh hưởng trên mạng'],[["I'm really into…",'Mình rất mê…'],["It's not really my thing",'Không hợp gu mình lắm'],['You should check it out','Bạn nên xem thử'],['Speaking of which,…','Nhắc mới nhớ,…']]],
+    ['Sức khỏe và thói quen','Một thói quen bạn muốn bỏ','Khuyên một người bạn đang ngủ ít',['thảm tập yoga','nếp ngủ','vitamin'],[['Have you tried + V-ing?','Bạn thử… chưa?'],["I've been trying to…",'Dạo này mình đang cố…'],['Easier said than done','Nói thì dễ, làm mới khó'],['That makes sense','Nghe hợp lý đấy']]],
+    ['Nhờ vả và từ chối','Một lần bạn khó nói "không"','Từ chối lời mời mà không làm bạn buồn',['lời hứa','cái cớ','món nợ ân tình'],[['Would you mind + V-ing?','Bạn có phiền… không?'],["I'd love to, but…",'Mình rất muốn, nhưng…'],['Can I take a rain check?','Hẹn dịp khác nhé?'],['I owe you one','Mình nợ bạn lần này nhé']]],
+  ]},
+  {n:'Nêu ý kiến', lv:'B2 vững', goal:'Nói rõ quan điểm, lý do, ví dụ, và phản đối lịch sự mà không bị khựng.', check:'Mốc tháng 4: thi thử Speaking, Fluency lần 1 từ 6.0. Đây là dấu hiệu B2 đã chắc.', w:[
+    ['Thành phố hay nông thôn','Nơi bạn muốn sống 10 năm nữa','Chọn nhà thuê với bạn cùng phòng',['ngoại ô','tiền đặt cọc','khu dân cư yên tĩnh'],[['If you ask me,…','Theo mình thì…'],['The main reason is…','Lý do chính là…'],['I see your point, but…','Mình hiểu ý bạn, nhưng…'],['On top of that,…','Thêm vào đó,…']]],
+    ['Công nghệ','Ứng dụng bạn không thể thiếu','Tranh luận: có nên cai điện thoại cuối tuần',['mật khẩu','trợ lý ảo','tin giả'],[["I can't live without…",'Mình không thể thiếu…'],['The downside is…','Mặt trái là…'],["I'm not so sure about that",'Mình không chắc lắm về điều đó'],['For instance,…','Ví dụ,…']]],
+    ['Tiền và mua sắm','Món đồ đáng tiền nhất bạn từng mua','Mặc cả hoặc xin giảm giá',['hàng giảm giá','tiền tiết kiệm','mua theo cảm hứng'],[["It's good value for money",'Rất đáng tiền'],['It cost me a fortune','Tốn của mình cả đống tiền'],['Is there any way you could…?','Bạn có thể… được không?'],["It's a waste of money",'Phí tiền']]],
+    ['Môi trường','Một thay đổi bạn muốn thấy ở nơi mình sống','Thuyết phục bạn chuyển sang xe điện',['rác tái chế','trạm sạc','khói bụi'],[['In the long run,…','Về lâu dài,…'],['The thing is,…','Vấn đề là…'],["It's better than nothing",'Có còn hơn không'],['That said,…','Dù vậy,…']]],
+  ]},
+  {n:'Nói dài, có sắc thái', lv:'B2+', goal:'Nói 2–3 phút mạch lạc, thêm mức độ chắc chắn, so sánh và giả định.', check:'Nói 3 phút về một chủ đề chưa chuẩn bị, chỉ có 1 phút nghĩ.', w:[
+    ['Quyết định lớn','Một quyết định bạn vẫn còn nghĩ đến','Giúp bạn cân nhắc hai lựa chọn khó',['ngã rẽ','sự hối tiếc','trực giác'],[['If I had known,…','Nếu lúc đó mình biết…'],['Looking back,…','Nhìn lại thì…'],['It was a tough call','Đó là quyết định khó'],['Weigh up the pros and cons','Cân nhắc được và mất']]],
+    ['Văn hóa Việt Nam','Giải thích ngày Tết cho người nước ngoài','Giúp khách nước ngoài tránh một lỗi văn hóa',['lì xì','bàn thờ tổ tiên','xông đất'],[['The closest thing would be…','Gần giống nhất là…'],["It's considered rude to…",'… bị coi là bất lịch sự'],['It symbolises…','Nó tượng trưng cho…'],['People tend to…','Mọi người thường…']]],
+    ['Cảm xúc','Một điều nhỏ làm bạn vui cả ngày','An ủi một người bạn vừa thi trượt',['sự ghen tị','lòng biết ơn','nỗi nhớ nhà'],[['I can imagine how you feel','Mình hiểu cảm giác của bạn'],['It means a lot to me','Điều đó rất có ý nghĩa với mình'],['I have mixed feelings about…','Mình có cảm xúc lẫn lộn về…'],['Look on the bright side','Hãy nhìn vào mặt tích cực']]],
+    ['Giả sử','Nếu có một năm nghỉ hoàn toàn, bạn sẽ làm gì','Lên kế hoạch chuyến đi trong mơ với ngân sách có hạn',['cỗ máy thời gian','đảo hoang','vé số'],[['If it were up to me,…','Nếu được quyết định, mình sẽ…'],['Chances are…','Nhiều khả năng là…'],["I'd probably…",'Có lẽ mình sẽ…'],["Let's say…",'Giả sử…']]],
+  ]},
+  {n:'Hướng tới C1', lv:'B2+ → C1', goal:'Nói về chủ đề trừu tượng, diễn đạt một ý nhiều cách, phản xạ nhanh với người thật.', check:'Mốc tháng 6: thi thử Speaking. Từ 6.5 là B2 cao, từ 7.0 là đã chạm C1.', w:[
+    ['Thành công','Thế nào là một cuộc sống thành công','Tranh luận: may mắn hay nỗ lực quan trọng hơn',['tham vọng','áp lực đồng trang lứa','sự kiên trì'],[['It boils down to…','Cốt lõi là…'],['To some extent,…','Ở một mức độ nào đó,…'],["There's no one-size-fits-all answer",'Không có câu trả lời chung cho tất cả'],['We often take it for granted','Ta thường coi đó là điều hiển nhiên']]],
+    ['Khoảng cách thế hệ','Điều bố mẹ nghĩ khác bạn','Giải thích một xu hướng mới cho người lớn tuổi',['định kiến','lời khuyên không ai hỏi','trào lưu'],[["We don't see eye to eye on…",'Bọn mình không cùng quan điểm về…'],['From their point of view,…','Từ góc nhìn của họ,…'],['Times have changed','Thời thế thay đổi rồi'],['Meet halfway','Mỗi bên nhường một chút']]],
+    ['Tin tức và sự thật','Một điều nhiều người tin nhưng bạn không tin','Hỏi lại khi ai đó nói điều thiếu căn cứ',['tin đồn','thuật toán','nguồn đáng tin'],[['Take it with a grain of salt','Đừng tin hoàn toàn'],['What makes you say that?','Sao bạn nghĩ vậy?'],['There\'s more to it than that','Chuyện không chỉ có vậy'],['As far as I can tell,…','Theo mình thấy thì…']]],
+    ['Nhìn lại 24 tuần','Bạn nói tiếng Anh khác thế nào so với tuần 1','Trò chuyện tự do 20 phút, không chuẩn bị',['sự tiến bộ','vùng an toàn','bước ngoặt'],[["I've come a long way",'Mình đã tiến bộ nhiều'],['I still struggle with…','Mình vẫn chật vật với…'],['What worked for me was…','Điều hiệu quả với mình là…'],['Step out of my comfort zone','Bước ra khỏi vùng an toàn']]],
+  ]},
+];
+const TALK_WEEKS = 24;
+function ensureTalk(){ if (!S.talk || !S.talk.start) { S.talk = {start: today()}; if (S.setup) save(); } }
+// Bắt đầu từ thứ 5 trở đi thì tuần 1 kéo dài đến hết tuần kế tiếp.
+const talkMon = () => { const m = monday(S.talk.start); return diffDays(m, S.talk.start) >= 3 ? addDays(m, 7) : m; };
+const talkWeek = s => Math.max(1, Math.floor(diffDays(talkMon(), s)/7) + 1);
+const talkOf = w => { const i = Math.min(w, TALK_WEEKS) - 1; return {p: Math.floor(i/4), x: TALK[Math.floor(i/4)].w[i%4]}; };
+function talkFor(s){
+  const wd = dow(s), w = talkWeek(s); if (wd === 0 || s < S.talk.start || w > TALK_WEEKS) return null;
+  const {p, x:[topic, say, role, things, ph]} = talkOf(w);
+  const T = [null,
+    ['Học 4 cụm của tuần', `${ph.map(c => `${c[0]} (${c[1]})`).join(' · ')}. Đọc to, rồi đặt 2 câu về chính bạn với mỗi cụm.`],
+    p < 3 ? ['Tả mà không gọi tên', `Tả bằng tiếng Anh: ${things.join(', ')}. Mỗi thứ nói 4 ý: nó là gì, để làm gì, ở đâu hoặc trông thế nào, dùng ra sao.`]
+          : ['Một ý, ba cách nói', `Chọn 3 câu từ "${say}". Nói mỗi câu theo 3 cách khác nhau. Rồi giải thích bằng tiếng Anh: ${things.join(', ')}.`],
+    ['Nói 4–3–2', `"${say}". Nói 4 phút, nói lại trong 3 phút, rồi 2 phút. Bí từ thì nói vòng, không dừng lại tra.`],
+    ['Đóng vai', `${role}. Làm với AI giọng nói hoặc tự đóng cả hai vai. Dùng ít nhất 2 cụm của tuần.`],
+    ['Gỡ chỗ bí', 'Xem lại những chỗ bí trong tuần. Tra, đặt 2 câu về mình cho mỗi ý, nói to, rồi đưa 3–5 cụm vào Anki.'],
+    ['Trò chuyện thật', `Nói chuyện về "${topic}" với bạn bè, người nước ngoài hoặc AI giọng nói. Không chuẩn bị trước. Sau đó ghi lại 3 chỗ bị bí.`],
+  ][wd];
+  return {id:'talk', s:'S', m: wd === 6 ? (p < 2 ? 15 : 20) : 10, t:`Giao tiếp: ${T[0]}`, d:`Tuần ${w}, ${topic}. ${T[1]}`};
+}
+const weekTalks = mon => [0,1,2,3,4,5].filter(i => doneSet(addDays(mon, i)).has('talk') && !(S.days[addDays(mon, i)] || {}).tired).length;
+let planTab = 'ielts';
+const planSwitch = () => `<div class="seg" role="group" aria-label="Chọn lộ trình">${[['ielts','IELTS 7.5'],['talk','Giao tiếp']].map(([k, n]) => `<button data-plan="${k}" aria-pressed="${planTab===k}">${n}</button>`).join('')}</div>`;
+function talkView(){
+  const t = today(), raw = talkWeek(t), w = Math.min(raw, TALK_WEEKS), {p, x} = talkOf(w), fin = raw > TALK_WEEKS;
+  const end = addDays(talkMon(), TALK_WEEKS*7 - 1), n = weekTalks(monday(t));
+  return `${planSwitch()}<h1>Giao tiếp 24 tuần</h1>
+  <p class="mut">${short(S.talk.start)} → ${short(end)} · ${fin ? 'đã xong 24 tuần' : `đang ở tuần ${w}/24`}</p>
+  <div class="bar" style="margin:12px 0 6px"><i style="width:${fin ? 100 : (w-1)/TALK_WEEKS*100}%"></i></div>
+  <div class="card"><b>Mục tiêu thực tế</b><p style="font-size:15px">Tháng 4: B2 vững. Tháng 6: B2 cao, bắt đầu chạm C1. C1 ổn định thường cần thêm 6 tháng trở lên, trùng với đích Speaking 7.5 của bạn.</p></div>
+  ${fin ? '' : `<h2>Tuần này: ${esc(x[0])}</h2>
+  <div class="card"><div class="row" style="justify-content:space-between"><b>Buổi giao tiếp tuần này</b><b style="text-align:right">${n}/6</b></div>
+    <div class="bar" style="margin:8px 0 12px"><i style="width:${n/6*100}%;background:var(--ok)"></i></div>
+    ${x[4].map(c => `<p><b>${esc(c[0])}</b><br><span class="mut">${esc(c[1])}</span></p>`).join('')}</div>`}
+  <h2>6 chặng</h2>
+  ${TALK.map((g, i) => `<div class="ph ${fin || i < p ? 'past' : i === p ? 'now' : ''}"><div class="dot"></div><div>
+      <b>Chặng ${i+1}: ${g.n}</b> <span class="mut">· tuần ${i*4+1}–${i*4+4} · ${g.lv}</span>
+      <p style="font-size:15px">${g.goal}</p>
+      <p class="mut">${g.w.map((y, k) => `Tuần ${i*4+k+1}: ${y[0]}`).join(' · ')}</p>
+      <p style="font-size:15px"><b>Tự kiểm tra:</b> ${g.check}</p>
+    </div></div>`).join('')}
+  <h2>Lịch tuần, 10 phút mỗi ngày</h2>
+  <div class="card" style="font-size:15px"><ul class="ol">
+    <li><b>T2:</b> học 4 cụm của tuần</li>
+    <li><b>T3:</b> ${p < 3 ? 'tả mà không gọi tên' : 'một ý, ba cách nói'}</li>
+    <li><b>T4:</b> nói 4–3–2</li><li><b>T5:</b> đóng vai</li><li><b>T6:</b> gỡ chỗ bí</li>
+    <li><b>T7:</b> trò chuyện thật (${p < 2 ? 15 : 20} phút)</li></ul>
+    <p class="mut">Việc này nằm trong tab Hôm nay và là phần thêm: bỏ một buổi không làm mất chuỗi ngày. Nếu chỉ có sức cho một buổi trong tuần, hãy giữ buổi T7.</p></div>`;
 }
 
 // ===== Điều hướng =====
@@ -212,16 +302,17 @@ function taskHTML(x, d, i){
     <button class="chk" data-tick="${x.id}" aria-label="Đánh dấu xong: ${esc(x.t)}">${d?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L19 7"/></svg>':''}</button>
     <div style="flex:1" data-open="${x.id}" role="button" tabindex="0">
       <div class="tt">${esc(x.t)}</div>
-      <div class="tm">${x.m} phút${x.s && SK[x.s] ? ' · ' + SK[x.s] : ''}${core && dow(viewDay) !== 0 ? ' · <span style="color:var(--acc)">cam kết</span>' : (x.id === 'block' ? ' · thêm' : '')}</div>
+      <div class="tm">${x.m} phút${x.s && SK[x.s] ? ' · ' + SK[x.s] : ''}${core && dow(viewDay) !== 0 ? ' · <span style="color:var(--acc)">cam kết</span>' : (x.id === 'block' || x.id === 'talk' ? ' · thêm' : '')}</div>
       <div class="td">${esc(x.d)}</div>
     </div></div>`;
 }
 
 // ===== Lộ trình =====
 function planView(){
+  if (planTab === 'talk') return talkView();
   const t = today(), p = phaseIdx(t), w = weekNo(t), end = addDays(monthAt(12), -1);
   const pct = Math.max(0, Math.min(100, diffDays(S.start, t) / diffDays(S.start, end) * 100));
-  return `<p class="mut">Từ band ${S.band.toFixed(1)} đến 7.5</p><h1>Lộ trình 12 tháng</h1>
+  return `${planSwitch()}<p class="mut">Từ band ${S.band.toFixed(1)} đến 7.5</p><h1>Lộ trình 12 tháng</h1>
   <p class="mut">${short(S.start)} → ${short(end)} · đang ở tuần ${Math.max(w,1)}/52</p>
   <div class="bar" style="margin:12px 0 6px"><i style="width:${pct}%"></i></div>
   ${PHASES.map((ph, i) => {
@@ -261,8 +352,8 @@ function weekStats(mon){
     const s = addDays(mon, i); if (s > t || s < base()) continue;
     if (s === t && !counted(s) && !doneSet(s).size) continue;
     const dset = doneSet(s); const list = tasksFor(s);
-    if (dow(s) !== 0) { active++; planned += list.filter(x => x.id !== 'block').length; }
-    list.forEach(x => { if (dset.has(x.id)) { if (dow(s) !== 0 && x.id !== 'block') done++; if (x.id === 'block') extra++; if (mins[x.s] !== undefined) mins[x.s] += x.m; } });
+    if (dow(s) !== 0) { active++; planned += list.filter(x => x.id !== 'block' && x.id !== 'talk').length; }
+    list.forEach(x => { if (dset.has(x.id)) { if (dow(s) !== 0 && x.id !== 'block' && x.id !== 'talk') done++; if (x.id === 'block') extra++; if (mins[x.s] !== undefined) mins[x.s] += x.m; } });
     if (dow(s) !== 0 && counted(s)) days++;
     mins.L += (S.days[s] || {}).xl || 0;
   }
@@ -324,7 +415,7 @@ function reportText(){
   const mon = repWeek || monday(today()), W = weekStats(mon), p = phaseIdx(today());
   const sc = ['L','R','W','S','O'].map(k => { const l = latest(k); return `${SK[k]}: ${l ? l.b.toFixed(1) : 'chưa có'} (mốc ${PHASES[p].tg[k].toFixed(1)})`; }).join('; ');
   return `Báo cáo IELTS tuần ${vnDate(mon)}–${vnDate(addDays(mon, 6))}, tuần ${weekNo(mon)}/52, giai đoạn ${p+1} (${PHASES[p].n}).
-Giữ cam kết ${W.days}/${W.active} ngày, hoàn thành ${W.pct}% việc cam kết, ${weekBlocks(mon)}/${blockTarget(p)} khối thêm, ${Object.values(W.mins).reduce((a, b) => a + b, 0)} phút học (${Object.entries(W.mins).filter(([, v]) => v).map(([k, v]) => SK[k] + ' ' + v + "'").join(', ')}).
+Giữ cam kết ${W.days}/${W.active} ngày, hoàn thành ${W.pct}% việc cam kết, ${weekBlocks(mon)}/${blockTarget(p)} khối thêm, ${weekTalks(mon)}/6 buổi giao tiếp, ${Object.values(W.mins).reduce((a, b) => a + b, 0)} phút học (${Object.entries(W.mins).filter(([, v]) => v).map(([k, v]) => SK[k] + ' ' + v + "'").join(', ')}).
 Điểm gần nhất: ${sc}.
 Chuỗi hiện tại: ${streakInfo().cur} ngày. Hãy nhận xét và gợi ý kế hoạch tuần sau giúp mình.`;
 }
@@ -399,6 +490,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button,[data-open]'); if (!b) return;
   const d = b.dataset;
   if (d.tab) { tab = d.tab; if (tab === 'today') viewDay = today(); repWeek = null; render(); return; }
+  if (d.plan) { planTab = d.plan; render(); return; }
   if (d.tick) {
     const day = S.days[viewDay] || (S.days[viewDay] = {done:[]}); const set = new Set(day.done || []);
     const before = counted(viewDay);
@@ -418,7 +510,7 @@ document.addEventListener('click', async e => {
   if (b.id === 'copyurl') { b.textContent = (await copy(location.href.split('#')[0])) ? 'Đã sao chép địa chỉ' : location.href.split('#')[0]; return; }
   if (b.id === 'backup') { const code = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); b.textContent = (await copy(code)) ? 'Đã sao chép mã. Cất vào Ghi chú nhé' : 'Không sao chép được'; return; }
   if (b.id === 'restore') {
-    try { const o = JSON.parse(decodeURIComponent(escape(atob($('#rs').value.trim())))); if (!o || !o.days || !o.start) throw 0; S = o; save(); flash('Đã khôi phục tiến độ.'); render(); }
+    try { const o = JSON.parse(decodeURIComponent(escape(atob($('#rs').value.trim())))); if (!o || !o.days || !o.start) throw 0; S = o; ensureTalk(); save(); flash('Đã khôi phục tiến độ.'); render(); }
     catch { flash('Mã không đúng. Kiểm tra lại đã dán đủ chưa.'); }
   }
 });

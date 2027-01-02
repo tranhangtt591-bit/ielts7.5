@@ -91,6 +91,10 @@ label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
 .badge:not(.got){opacity:.5}
 .badge b{display:block}
 .rw{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:14px;background:var(--card);margin:8px 0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--card);margin-bottom:14px}
+.seg button{min-height:44px;border:0;border-radius:10px;background:none;font-weight:600;color:var(--mut)}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.seg button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .ol{padding-left:22px}.ol li{margin:6px 0}
 textarea{min-height:90px}
 </style>

@@ -32,10 +32,10 @@ function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} 
 
 // ===== Lộ trình =====
 const PHASES = [
-  {n:'Xây nền', from:0, tg:{L:6.5,R:7.0,W:6.0,S:6.0,O:6.5}, goal:'Chữa kỹ Listening mỗi tuần, hết bí từ khi nói. Writing giữ 6.0, từ tuần 8 viết 1 đoạn mỗi tuần.'},
-  {n:'Tăng tốc', from:3, tg:{L:7.0,R:7.0,W:6.5,S:6.5,O:7.0}, goal:'Mỗi tuần 1 đề Listening và 1 đề Reading, đều có buổi chữa lỗi. Mỗi tuần 1 bài Writing. Speaking thêm Part 3.'},
-  {n:'Luyện đề', from:6, tg:{L:7.5,R:7.5,W:6.5,S:6.5,O:7.0}, goal:'Mỗi tuần 1 đề Listening + Reading liền nhau, 1 bài nói đủ 3 phần, 1 bài viết 60 phút.'},
-  {n:'Về đích', from:9, tg:{L:8.0,R:8.0,W:6.5,S:7.0,O:7.5}, goal:'Giữ nhịp luyện đề, chỉ sửa lỗi lặp lại. Hai lần thi thử liên tiếp đạt 7.5 thì đăng ký thi.'},
+  {n:'Xây nền', from:0, tg:{L:6.5,R:7.0,W:6.0,S:6.0,O:6.5}, goal:'Chữa kỹ Listening mỗi tuần, hết bí từ khi nói. Mỗi tuần viết 1 đoạn Task 2.'},
+  {n:'Tăng tốc', from:3, tg:{L:7.0,R:7.0,W:6.5,S:6.5,O:7.0}, goal:'Mỗi tuần 1 đề Listening và 1 đề Reading, đều có buổi chữa lỗi. Mỗi tuần viết 1 bài Writing và viết lại sau khi chấm. Speaking thêm Part 3.'},
+  {n:'Luyện đề', from:6, tg:{L:7.5,R:7.5,W:6.5,S:6.5,O:7.0}, goal:'Mỗi tuần 1 đề Listening + Reading liền nhau, 1 bài nói đủ 3 phần, 1 bài viết 60 phút và viết lại sau khi chấm.'},
+  {n:'Về đích', from:9, tg:{L:8.0,R:8.0,W:7.0,S:7.0,O:7.5}, goal:'Giữ nhịp luyện đề, chỉ sửa lỗi lặp lại. Hai lần thi thử liên tiếp đạt overall 7.5 và không kỹ năng nào dưới 7.0 thì đăng ký thi.'},
 ];
 const SK = {L:'Listening', R:'Reading', W:'Writing', S:'Speaking', O:'Overall', V:'Từ vựng'};
 const monthAt = m => { const d = parse(S.start); d.setMonth(d.getMonth()+m); return ymd(d); };
@@ -66,19 +66,20 @@ const SRC = ['BBC 6 Minute English','TED-Ed','một đoạn trong đề Cam đã
 const camL = w => w > 40 ? 'một đề Cam bạn chưa làm' : `Cam ${11 + Math.floor((w-1)/4)} Test ${(w-1)%4 + 1}`;
 const camR = w => { const k = Math.max(0, w - 14); return `Cam ${11 + Math.floor(k/4)} Test ${k%4 + 1}`; };
 const CHECKS = [3, 6, 9];
-const blockTarget = p => p === 0 ? 4 : 5;
+const blockTarget = p => p === 0 ? 4 : 6;
 function coreFor(s){
   const i = Math.max(0, diffDays(S.start, s)), old = isOld(s), k = old ? null : talkFor(s);
   return coreOf(s).map(x => x.id === 'q1' ? (k ? {...x, t:k.t, d:`${k.d} Cuối cùng trả lời nhanh 1 câu Part 1 về ${P1T[i % P1T.length].toLowerCase()}, sửa đúng 1 lỗi rồi nói lại.`} : {...x, d:`Chủ đề hôm nay: ${P1T[i % P1T.length]}. ` + x.d})
     : x.id === 'listen' ? {...x, d: `Gợi ý nguồn: ${SRC[i % SRC.length]}. ` + x.d} : x);
 }
-const firstWeek = s => parse(s).getDate() <= 7; // tuần đầu tháng: gửi bài cho người thật chấm
+// Gửi bài cho người thật chấm: mỗi tháng 1 lần ở giai đoạn 1, 2 lần từ giai đoạn 2.
+const humanWeek = s => { const d = parse(s).getDate(); return d <= 7 || (phaseIdx(s) > 0 && d >= 15 && d <= 21); };
 const passage = w => w > 12 ? 'Cam 9 Test 1, Passage 1' : `Cam 10 Test ${Math.floor((w-1)/3) + 1}, Passage ${(w-1)%3 + 1}`;
 function blockFor(s){
   if (isOld(s)) return oldBlock(s);
   const p = phaseIdx(s), w = Math.max(1, weekNo(s)), wd = dow(s);
   const len = ({60:30, 90:45, 120:60})[S.mins] || 45;
-  const human = x => firstWeek(s) ? ` Tuần này gửi ${x} cho người thật chấm.` : '';
+  const human = x => humanWeek(s) ? ` Tuần này gửi ${x} cho người thật chấm.` : '';
   if (wd === 6) for (const m of CHECKS) { const c = monthAt(m), k = diffDays(c, s); if (k >= 0 && k < 7)
     return {id:'block', s:'O', m:150, t:`Thi thử mốc tháng ${m}`, d:`Làm đề đầy đủ như thi thật: Listening, Reading, Writing (Speaking làm hôm sau). Ghi điểm từng kỹ năng và Overall ở tab Báo cáo. Mục tiêu overall ${PHASES[m/3 - 1].tg.O.toFixed(1)}.`}; }
   const B = {
@@ -89,11 +90,11 @@ function blockFor(s){
     4: p === 0 ? {s:'S', t:'Speaking Part 2: 1 câu chuyện', d:`Chuyện về ${P2C[(w-1) % P2C.length]}. Ghi khung 5 ý, nói 2 phút, sửa 2 lỗi, rồi luyện 4–3–2.${human('1 bài nói')}`}
       : p === 1 ? {s:'S', t:'Speaking Part 2 + Part 3', d:`Chuyện về ${P2C[(w-1) % P2C.length]}, nói 2 phút. Sau đó 3 câu Part 3 theo khung: quan điểm, giải thích, ví dụ, mặt khác. Sửa 2 lỗi rồi nói lại.${human('1 bài nói')}`}
       : {s:'S', t:'Speaking: thi thử đủ 3 phần', d:`Bốc đề chưa luyện, nói liền 12–14 phút và ghi âm. Ghi điểm lần 1, chọn 2 lỗi để sửa rồi nói lại.${human('bản ghi âm')}`},
-    5: p === 0 ? (w < 8
-        ? {s:'R', t:'Reading: 1 passage bấm giờ', d:`${passage(w)}. Làm trong 20 phút. Chữa kỹ từng câu sai và gạch từ đồng nghĩa.`}
-        : {s:'W', t:'Reading 1 passage + viết 1 đoạn', d:`${passage(w)}, 20 phút. Sau đó viết 1 đoạn thân bài Task 2 dạng ${T2[w % T2.length]} trong 20 phút, sửa 2 lỗi.${human('đoạn viết')}`})
-      : p === 1 ? (w % 2 ? {s:'W', t:`Writing Task 2: ${T2[w % T2.length]}`, d:`Lập dàn ý 5 phút, viết 40 phút. Nhờ AI chấm 4 tiêu chí, viết lại đoạn yếu nhất.${human('bài viết')}`}
-        : {s:'W', t:`Writing Task 1: ${T1[(w/2) % T1.length]}`, d:`Viết 20 phút: mở bài, tổng quan, 2 đoạn chi tiết. Thời gian còn lại nhờ AI chấm và viết lại phần tổng quan.${human('bài viết')}`})
+    3: p === 0 ? null : {s:'W', m:30, t:'Viết lại bài Writing', d:'Lấy bài T6 tuần trước đã được chấm. Viết lại 2 đoạn yếu nhất, sửa hết lỗi ngữ pháp, thay từ lặp. Ghi 2 lỗi hay gặp để tránh ở bài sau.'},
+    5: p === 0
+        ? {s:'W', t:'Reading 1 passage + viết 1 đoạn', d:`${passage(w)}, 20 phút. Sau đó viết 1 đoạn thân bài Task 2 dạng ${T2[w % T2.length]} trong 20 phút, sửa 2 lỗi.${human('đoạn viết')}`}
+      : p === 1 ? (w % 3 ? {s:'W', t:`Writing Task 2: ${T2[w % T2.length]}`, d:`Lập dàn ý 5 phút, viết 40 phút. Nhờ AI chấm 4 tiêu chí, viết lại đoạn yếu nhất.${human('bài viết')}`}
+        : {s:'W', t:`Writing Task 1: ${T1[(w/3) % T1.length]}`, d:`Viết 20 phút: mở bài, tổng quan, 2 đoạn chi tiết. Thời gian còn lại nhờ AI chấm và viết lại phần tổng quan.${human('bài viết')}`})
       : {s:'W', m:60, t:'Writing: Task 1 + Task 2 (60 phút)', d:`Task 1: ${T1[w % T1.length]}. Task 2: ${T2[w % T2.length]}. Viết đúng 60 phút, nhờ chấm, ghi điểm Writing.${human('bài viết')}`},
     6: p >= 2
       ? {s:'O', m:100, t:`Thi thử Listening + Reading: ${camL(w)}`, d:'Làm như thi thật, chấm và ghi điểm từng kỹ năng. T2 chữa Reading, T3 chữa Listening.'}
@@ -276,7 +277,7 @@ function setupView(){
     <select id="bd">${[5,5.5,6,6.5].map(b => `<option ${b==S.band?'selected':''}>${b.toFixed(1)}</option>`).join('')}</select>
     <label for="mn">Thời gian học mỗi ngày</label>
     <select id="mn">${[[60,'Khoảng 1 tiếng'],[90,'Khoảng 1,5 tiếng'],[120,'Khoảng 2 tiếng']].map(([v,n]) => `<option value="${v}" ${v==S.mins?'selected':''}>${n}</option>`).join('')}</select>
-    <p class="mut" style="margin-top:12px">Mục tiêu: IELTS 7.5 trong 12 tháng, kiểm tra ở tháng 3, 6 và 9.</p>
+    <p class="mut" style="margin-top:12px">Mục tiêu: IELTS 7.5 trong 12 tháng, không kỹ năng nào dưới 7.0, kiểm tra ở tháng 3, 6 và 9.</p>
     <button class="btn pri" style="width:100%;margin-top:10px">Bắt đầu</button>
   </form>`;
 }
@@ -357,11 +358,12 @@ function planView(){
     <ul class="ol">${[
       p === 0 ? null : ['T2', p === 1 ? 'Đề Reading' : 'Chữa Reading thứ 7'],
       ['T3', 'Chữa Listening thứ 7'],
+      p === 0 ? null : ['T4', 'Viết lại bài Writing (30 phút)'],
       ['T5', ['Speaking Part 2','Speaking Part 2 + 3','Thi thử Speaking','Thi thử Speaking'][p]],
-      ['T6', p === 0 ? 'Reading 1 passage (từ tuần 8 viết thêm 1 đoạn)' : p === 1 ? 'Writing Task 2 / Task 1 (xen kẽ)' : 'Writing Task 1 + 2 (60 phút)'],
+      ['T6', p === 0 ? 'Reading 1 passage + viết 1 đoạn' : p === 1 ? 'Writing (2 tuần Task 2, 1 tuần Task 1)' : 'Writing Task 1 + 2 (60 phút)'],
       ['T7', p >= 2 ? 'Thi thử Listening + Reading' : 'Đề Listening Cam'],
     ].filter(Boolean).map(([d, x]) => `<li><b>${d}:</b> ${x}</li>`).join('')}</ul>
-    <p class="mut">${p === 0 ? 'T2 và T4' : 'T4'} không có khối thêm, dùng để nghỉ hoặc làm bù. Nếu bận, ưu tiên T7 và T3: làm đề rồi chữa là cặp việc giúp Listening tăng nhiều nhất.</p>
+    <p class="mut">${p === 0 ? 'T2 và T4 không có khối thêm, dùng để nghỉ hoặc làm bù. ' : ''}Nếu bận, ưu tiên T7 và T3: làm đề rồi chữa là cặp việc giúp Listening tăng nhiều nhất.</p>
   </div>`;
 }
 

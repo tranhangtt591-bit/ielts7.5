@@ -24,18 +24,18 @@ let S;
 function load(){
   try { S = JSON.parse(localStorage.getItem(KEY)) || null; } catch { S = null; }
   if (S && !S.since) S.since = Object.keys(S.days || {}).sort()[0] || today();
-  if (!S) S = {v:1, setup:false, start:'2026-12-14', band:5.5, mins:90, days:{}, scores:[], rewards:DEFAULT_REWARDS.map(r=>({...r})), claimed:{}};
-  ensureTalk();
+  if (!S) S = {v:1, setup:false, start:'2026-12-14', band:6, mins:90, days:{}, scores:[], rewards:DEFAULT_REWARDS.map(r=>({...r})), claimed:{}};
+  migrate();
 }
 const base = () => (S.since && S.since > S.start) ? S.since : S.start;
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
 
 // ===== Lộ trình =====
 const PHASES = [
-  {n:'Xây nền', from:0, tg:{L:6.5,R:6.5,W:6.0,S:6.0,O:6.0}, goal:'Nền tảng Nghe Nói: mỗi ngày nghe, chép chính tả và shadowing. Part 2 nói đủ 2 phút. Mỗi tuần 1 đề Listening.'},
-  {n:'Tăng tốc', from:3, tg:{L:7.0,R:7.0,W:6.5,S:6.5,O:6.5}, goal:'Listening đều 7.0, Speaking lần 1 đều 6.5. Writing 2 tuần 1 bài có chấm. Kiểm tra mốc tháng 6.'},
-  {n:'Luyện đề', from:6, tg:{L:7.5,R:7.5,W:6.5,S:7.0,O:7.0}, goal:'Mỗi tuần 1 đề đầy đủ. Kiểm tra mốc tháng 9. 2 lần thi thử liên tiếp đạt 7.5 thì đăng ký thi.'},
-  {n:'Về đích', from:9, tg:{L:8.0,R:8.0,W:7.0,S:7.5,O:7.5}, goal:'Chỉ làm đề, chữa lỗi, ôn từ sai. Thi thật.'},
+  {n:'Xây nền', from:0, tg:{L:6.5,R:7.0,W:6.0,S:6.0,O:6.5}, goal:'Chữa kỹ Listening mỗi tuần, hết bí từ khi nói. Writing giữ 6.0, từ tuần 8 viết 1 đoạn mỗi tuần.'},
+  {n:'Tăng tốc', from:3, tg:{L:7.0,R:7.0,W:6.5,S:6.5,O:7.0}, goal:'Mỗi tuần 1 đề Listening và 1 đề Reading, đều có buổi chữa lỗi. Mỗi tuần 1 bài Writing. Speaking thêm Part 3.'},
+  {n:'Luyện đề', from:6, tg:{L:7.5,R:7.5,W:6.5,S:6.5,O:7.0}, goal:'Mỗi tuần 1 đề Listening + Reading liền nhau, 1 bài nói đủ 3 phần, 1 bài viết 60 phút.'},
+  {n:'Về đích', from:9, tg:{L:8.0,R:8.0,W:6.5,S:7.0,O:7.5}, goal:'Giữ nhịp luyện đề, chỉ sửa lỗi lặp lại. Hai lần thi thử liên tiếp đạt 7.5 thì đăng ký thi.'},
 ];
 const SK = {L:'Listening', R:'Reading', W:'Writing', S:'Speaking', O:'Overall', V:'Từ vựng'};
 const monthAt = m => { const d = parse(S.start); d.setMonth(d.getMonth()+m); return ymd(d); };
@@ -43,10 +43,15 @@ const phaseIdx = s => { let i = 0; PHASES.forEach((p, k) => { if (s >= monthAt(p
 const weekNo = s => Math.floor(diffDays(S.start, s)/7) + 1;
 
 // ===== Việc mỗi ngày =====
-const CORE = [
+const OLD_CORE = [
   {id:'listen', t:'Nghe và chép chính tả', m:10, s:'L', d:'Nghe 1 đoạn ngắn (podcast, YouTube hoặc Cam). Chép lại 3–5 câu, so với transcript, gạch chỗ nghe sai.'},
   {id:'shadow', t:'Shadowing', m:10, s:'S', d:'Dùng luôn đoạn vừa nghe. Nghe từng câu rồi nhại theo. Đọc rõ âm cuối -s, -ed, -t và nhấn đúng trọng âm.'},
   {id:'q1', t:'Nói 1 câu hỏi mới', m:10, s:'S', d:'Bốc 1 câu hỏi chưa từng luyện, trả lời ngay rồi nhờ chấm. Ghi điểm lần 1 ở tab Báo cáo.'},
+  {id:'vocab', t:'Anki 5 phút', m:5, s:'V', d:'Ôn thẻ đến hạn. Có thể làm lúc đi đường hoặc xếp hàng.'},
+];
+const CORE = [
+  {id:'listen', t:'Nghe, chép và nhại lại', m:15, s:'L', d:'Chọn đoạn khoảng 1 phút. Nghe và chép 3–5 câu, so với transcript, gạch chỗ nghe sai. Rồi shadowing đúng những câu đó, đọc rõ âm cuối -s, -ed, -t.'},
+  {id:'q1', t:'Nói 1 câu hỏi mới', m:15, s:'S', d:'Bốc 1 câu hỏi chưa từng luyện và trả lời ngay. Sửa 1 lỗi rồi nói lại.'},
   {id:'vocab', t:'Anki 5 phút', m:5, s:'V', d:'Ôn thẻ đến hạn. Có thể làm lúc đi đường hoặc xếp hàng.'},
 ];
 const TIRED = [
@@ -59,49 +64,68 @@ const T2 = ['Opinion (agree/disagree)','Discussion (both views)','Advantages/dis
 const T1 = ['Line graph','Bar chart','Pie chart','Table','Map','Process'];
 const SRC = ['BBC 6 Minute English','TED-Ed','một đoạn trong đề Cam đã làm','podcast hoặc kênh YouTube bạn thích'];
 const camL = w => w > 40 ? 'một đề Cam bạn chưa làm' : `Cam ${11 + Math.floor((w-1)/4)} Test ${(w-1)%4 + 1}`;
-const camR = w => { const k = Math.floor((w-1)/2); return k > 39 ? 'một đề Cam bạn chưa làm' : `Cam ${20 - Math.floor(k/4)} Test ${k%4 + 1}`; };
+const camR = w => { const k = Math.max(0, w - 14); return `Cam ${11 + Math.floor(k/4)} Test ${k%4 + 1}`; };
 const CHECKS = [3, 6, 9];
 const blockTarget = p => p === 0 ? 4 : 5;
 function coreFor(s){
-  const i = Math.max(0, diffDays(S.start, s));
-  return CORE.map(x => x.id === 'q1' ? {...x, d: `Chủ đề hôm nay: ${P1T[i % P1T.length]}. ` + x.d}
+  const i = Math.max(0, diffDays(S.start, s)), old = isOld(s), k = old ? null : talkFor(s);
+  return coreOf(s).map(x => x.id === 'q1' ? (k ? {...x, t:k.t, d:`${k.d} Cuối cùng trả lời nhanh 1 câu Part 1 về ${P1T[i % P1T.length].toLowerCase()}, sửa đúng 1 lỗi rồi nói lại.`} : {...x, d:`Chủ đề hôm nay: ${P1T[i % P1T.length]}. ` + x.d})
     : x.id === 'listen' ? {...x, d: `Gợi ý nguồn: ${SRC[i % SRC.length]}. ` + x.d} : x);
 }
+const firstWeek = s => parse(s).getDate() <= 7; // tuần đầu tháng: gửi bài cho người thật chấm
+const passage = w => w > 12 ? 'Cam 9 Test 1, Passage 1' : `Cam 10 Test ${Math.floor((w-1)/3) + 1}, Passage ${(w-1)%3 + 1}`;
 function blockFor(s){
-  const p = phaseIdx(s), w = weekNo(s), wd = dow(s);
-  const len = w <= 2 ? 30 : ({60:30, 90:45, 120:60})[S.mins] || 45;
+  if (isOld(s)) return oldBlock(s);
+  const p = phaseIdx(s), w = Math.max(1, weekNo(s)), wd = dow(s);
+  const len = ({60:30, 90:45, 120:60})[S.mins] || 45;
+  const human = x => firstWeek(s) ? ` Tuần này gửi ${x} cho người thật chấm.` : '';
   if (wd === 6) for (const m of CHECKS) { const c = monthAt(m), k = diffDays(c, s); if (k >= 0 && k < 7)
     return {id:'block', s:'O', m:150, t:`Thi thử mốc tháng ${m}`, d:`Làm đề đầy đủ như thi thật: Listening, Reading, Writing (Speaking làm hôm sau). Ghi điểm từng kỹ năng và Overall ở tab Báo cáo. Mục tiêu overall ${PHASES[m/3 - 1].tg.O.toFixed(1)}.`}; }
-  const prev = w > 1 ? camL(w-1) : 'Cam 10 Test 1';
   const B = {
-    1: p === 0 ? {s:'S', t:'Speaking Part 1: 3 câu, 3 vòng', d:`Chủ đề: ${P1T[(w*3) % P1T.length]}. Nói lần 1 → nhờ AI chữa → đọc to bản sửa → nói lại theo 4–3–2. Lưu 3–5 cụm hay vào Anki.`}
-      : p === 1 ? {s:'S', t:'Speaking Part 1 + Part 3', d:`Chủ đề: ${P1T[(w*3) % P1T.length]}. 3 câu Part 1 và 2 câu Part 3, mỗi câu 3 vòng. Part 3 dùng khung: quan điểm, giải thích, ví dụ, mặt khác.`}
-      : {s:'S', t:'Speaking: thi thử đủ 3 phần', d:'Bốc đề Part 1, 2, 3 chưa luyện, nói liền 12–14 phút và ghi âm. Nhờ chấm, ghi điểm Speaking lần 1, chọn 1 lỗi để sửa trong tuần.'},
-    2: p === 3 ? {s:'L', t:'Ôn lỗi sai', d:'Xem lại sổ lỗi sai và các đoạn nghe sai trong tháng. Nghe lại, chép chính tả, shadowing đúng những đoạn đó.'}
-      : {s:'L', t:'Listening: 1 video 5–10 phút', d:'Lần 1 không phụ đề, ghi ý chính. Lần 2 có phụ đề, sửa ý. Cuối cùng tóm tắt lại bằng lời và ghi âm.'},
-    3: (p >= 1 && w % 2 === 0)
-      ? {s:'R', m:60, t:`Đề Reading: ${camR(w)}`, d:'Làm 60 phút như thi thật, chấm điểm. Chữa từng câu sai: đọc lại đoạn chứa đáp án, gạch từ đồng nghĩa (paraphrase). Ghi điểm.'}
-      : {s:'L', t:'Nghe kỹ: Section 3–4', d:`Dùng ${prev}. Nghe lại Section 3–4, chép chính tả những câu chứa đáp án sai, rồi shadowing 1 đoạn.`},
-    4: {s:'S', t:'Speaking Part 2: 1 câu chuyện', d:`Chuyện về ${P2C[(w-1) % P2C.length]}. Ghi khung 5 ý, nói 2 phút, luyện 4–3–2, rồi thử bẻ chuyện đó cho 1 đề khác.`},
-    5: p === 0
-      ? (w % 2 ? {s:'R', t:'Reading: 1 bài đọc bấm giờ', d:'Làm 1 passage trong 20 phút. Chữa: vì sao sai, gạch từ mới, tóm mỗi đoạn bằng 1 câu.'}
-               : {s:'W', t:'Writing: dịch ngược bài mẫu', d:`Dạng ${T2[(w/2) % T2.length]}. Dịch 1 đoạn bài mẫu 8.0 sang tiếng Việt, lần sau dịch lại sang tiếng Anh và so với bản gốc.`})
-      : p >= 2 ? {s:'W', m:60, t:'Writing: Task 1 + Task 2 (60 phút)', d:`Task 1: ${T1[w % T1.length]}. Task 2: ${T2[w % T2.length]}. Viết đúng 60 phút, nhờ chấm, ghi điểm Writing.`}
-      : (w % 2 ? {s:'W', t:`Writing Task 2: ${T2[w % T2.length]}`, d:'Lập dàn ý 5 phút, viết 40 phút. Nhờ AI chấm 4 tiêu chí, viết lại đoạn yếu nhất. Mỗi tháng gửi 1 bài cho người thật chấm.'}
-               : {s:'W', t:`Writing Task 1: ${T1[w % T1.length]}`, d:'Viết 20 phút: mở bài, tổng quan, 2 đoạn chi tiết. Nhờ AI chấm, viết lại phần tổng quan.'}),
+    1: p === 0 ? null
+      : p === 1 ? {s:'R', m:60, t:`Đề Reading: ${camR(w)}`, d:'Làm 60 phút như thi thật, chấm và ghi điểm. Chọn 5 câu sai, tìm lại đoạn chứa đáp án và gạch từ đồng nghĩa (paraphrase).'}
+      : {s:'R', t:'Chữa Reading thứ 7', d:'Với mỗi câu sai của đề thứ 7: tìm đoạn chứa đáp án, gạch từ đồng nghĩa, ghi lý do sai. Xong thì làm lại các câu đó.'},
+    2: {s:'L', t:'Chữa Listening thứ 7', d:'Mở lại đề thứ 7 tuần trước, ưu tiên Section 3–4. Với mỗi câu sai: nghe lại, chép đúng câu chứa đáp án, ghi lý do sai (không nghe ra âm, không hiểu từ hay bị bẫy), rồi shadowing câu đó 3 lần.'},
+    4: p === 0 ? {s:'S', t:'Speaking Part 2: 1 câu chuyện', d:`Chuyện về ${P2C[(w-1) % P2C.length]}. Ghi khung 5 ý, nói 2 phút, sửa 2 lỗi, rồi luyện 4–3–2.${human('1 bài nói')}`}
+      : p === 1 ? {s:'S', t:'Speaking Part 2 + Part 3', d:`Chuyện về ${P2C[(w-1) % P2C.length]}, nói 2 phút. Sau đó 3 câu Part 3 theo khung: quan điểm, giải thích, ví dụ, mặt khác. Sửa 2 lỗi rồi nói lại.${human('1 bài nói')}`}
+      : {s:'S', t:'Speaking: thi thử đủ 3 phần', d:`Bốc đề chưa luyện, nói liền 12–14 phút và ghi âm. Ghi điểm lần 1, chọn 2 lỗi để sửa rồi nói lại.${human('bản ghi âm')}`},
+    5: p === 0 ? (w < 8
+        ? {s:'R', t:'Reading: 1 passage bấm giờ', d:`${passage(w)}. Làm trong 20 phút. Chữa kỹ từng câu sai và gạch từ đồng nghĩa.`}
+        : {s:'W', t:'Reading 1 passage + viết 1 đoạn', d:`${passage(w)}, 20 phút. Sau đó viết 1 đoạn thân bài Task 2 dạng ${T2[w % T2.length]} trong 20 phút, sửa 2 lỗi.${human('đoạn viết')}`})
+      : p === 1 ? (w % 2 ? {s:'W', t:`Writing Task 2: ${T2[w % T2.length]}`, d:`Lập dàn ý 5 phút, viết 40 phút. Nhờ AI chấm 4 tiêu chí, viết lại đoạn yếu nhất.${human('bài viết')}`}
+        : {s:'W', t:`Writing Task 1: ${T1[(w/2) % T1.length]}`, d:`Viết 20 phút: mở bài, tổng quan, 2 đoạn chi tiết. Thời gian còn lại nhờ AI chấm và viết lại phần tổng quan.${human('bài viết')}`})
+      : {s:'W', m:60, t:'Writing: Task 1 + Task 2 (60 phút)', d:`Task 1: ${T1[w % T1.length]}. Task 2: ${T2[w % T2.length]}. Viết đúng 60 phút, nhờ chấm, ghi điểm Writing.${human('bài viết')}`},
     6: p >= 2
-      ? {s:'O', m:100, t:`Thi thử Listening + Reading: ${camL(w)}`, d:'Làm như thi thật, chấm điểm và ghi điểm từng kỹ năng. Chữa câu sai trong tuần.'}
-      : {s:'L', m:45, t:`Đề Listening: ${camL(w)}`, d:'Làm như thi thật, chấm điểm, nghe lại câu sai, xem transcript, chép chính tả đoạn sai. Ghi điểm Listening.'},
+      ? {s:'O', m:100, t:`Thi thử Listening + Reading: ${camL(w)}`, d:'Làm như thi thật, chấm và ghi điểm từng kỹ năng. T2 chữa Reading, T3 chữa Listening.'}
+      : {s:'L', m:45, t:`Đề Listening: ${camL(w)}`, d:'Làm một lượt như thi thật, chấm và ghi điểm. Đánh dấu câu sai, để T3 chữa kỹ.'},
   }[wd];
-  if (!B) return null;
-  return {...B, id:'block', m: B.m || len};
+  return B ? {...B, id:'block', m: B.m || len} : null;
+}
+// Việc của các ngày trước khi đổi lộ trình: giữ nguyên để XP và báo cáo cũ không thay đổi.
+const isOld = s => !!S.cut && s < S.cut;
+const coreOf = s => isOld(s) ? OLD_CORE : CORE;
+function oldBlock(s){
+  const w = weekNo(s), len = w <= 2 ? 30 : ({60:30, 90:45, 120:60})[S.mins] || 45;
+  const B = [null, ['S','Speaking Part 1: 3 câu, 3 vòng'], ['L','Listening: 1 video 5–10 phút'], ['L','Nghe kỹ: Section 3–4'], ['S','Speaking Part 2: 1 câu chuyện'],
+    w % 2 ? ['R','Reading: 1 bài đọc bấm giờ'] : ['W','Writing: dịch ngược bài mẫu'], ['L',`Đề Listening: ${camL(w)}`]][dow(s)];
+  return B && {id:'block', s:B[0], t:B[1], d:'Khối học theo lộ trình cũ.', m: dow(s) === 6 ? 45 : len};
+}
+// Chuyển sang lộ trình mới một lần, không đụng đến dữ liệu cũ.
+function migrate(){
+  ensureTalk();
+  if (!S.setup || S.cut) return;
+  S.cut = today(); if (S.band === 5.5) S.band = 6;
+  const d = S.days[S.cut];
+  if (d && d.done && d.done.includes('talk') && !d.done.includes('q1')) d.done.push('q1');
+  Object.entries({L:6, R:6.5, W:6, S:5.5, O:6}).forEach(([k, b]) => { if (!S.scores.some(x => x.k === k)) S.scores.push({id:'in' + k, d:S.cut, k, b, n:'Điểm đầu vào'}); });
+  save();
 }
 const weekBlocks = mon => [0,1,2,3,4,5].filter(i => doneSet(addDays(mon, i)).has('block')).length;
 function tasksFor(s){
   const day = S.days[s] || {};
   if (dow(s) === 0) return [{id:'review', t:'Xem báo cáo tuần', m:5, s:'-', d:'Mở tab Báo cáo, đọc kết luận và chọn 1 điều cần sửa cho tuần sau. Hôm nay là ngày nghỉ.'}];
   if (day.tired) return TIRED;
-  return [...coreFor(s), talkFor(s), blockFor(s)].filter(Boolean);
+  return [...coreFor(s), isOld(s) ? talkFor(s) : null, blockFor(s)].filter(Boolean);
 }
 const doneSet = s => new Set((S.days[s] || {}).done || []);
 function counted(s){ // ngày được tính vào chuỗi
@@ -109,12 +133,12 @@ function counted(s){ // ngày được tính vào chuỗi
   const done = new Set(d.done || []);
   if (dow(s) === 0) return done.has('review');
   if (d.tired) return TIRED.every(t => done.has(t.id));
-  return CORE.every(t => done.has(t.id));
+  return coreOf(s).every(t => done.has(t.id));
 }
 function xpOf(s){
   const d = S.days[s]; if (!d) return 0;
   const done = new Set(d.done || []);
-  const list = dow(s) === 0 ? tasksFor(s) : (d.tired ? TIRED : [...CORE, talkFor(s), blockFor(s)].filter(Boolean));
+  const list = dow(s) === 0 ? tasksFor(s) : (d.tired ? TIRED : [...coreOf(s), isOld(s) ? talkFor(s) : null, blockFor(s)].filter(Boolean));
   let x = 0;
   list.forEach(t => { if (done.has(t.id)) x += d.tired ? 5 : t.m; });
   if (counted(s) && !d.tired && dow(s) !== 0) x += 10;
@@ -179,7 +203,7 @@ const TALK = [
   ]},
 ];
 const TALK_WEEKS = 24;
-function ensureTalk(){ if (!S.talk || !S.talk.start) { S.talk = {start: today()}; if (S.setup) save(); } }
+function ensureTalk(){ if (!S.talk || !S.talk.start) { S.talk = {start: today()}; } }
 // Bắt đầu từ thứ 5 trở đi thì tuần 1 kéo dài đến hết tuần kế tiếp.
 const talkMon = () => { const m = monday(S.talk.start); return diffDays(m, S.talk.start) >= 3 ? addDays(m, 7) : m; };
 const talkWeek = s => Math.max(1, Math.floor(diffDays(talkMon(), s)/7) + 1);
@@ -191,14 +215,14 @@ function talkFor(s){
     ['Học 4 cụm của tuần', `${ph.map(c => `${c[0]} (${c[1]})`).join(' · ')}. Đọc to, rồi đặt 2 câu về chính bạn với mỗi cụm.`],
     p < 3 ? ['Tả mà không gọi tên', `Tả bằng tiếng Anh: ${things.join(', ')}. Mỗi thứ nói 4 ý: nó là gì, để làm gì, ở đâu hoặc trông thế nào, dùng ra sao.`]
           : ['Một ý, ba cách nói', `Chọn 3 câu từ "${say}". Nói mỗi câu theo 3 cách khác nhau. Rồi giải thích bằng tiếng Anh: ${things.join(', ')}.`],
-    ['Nói 4–3–2', `"${say}". Nói 4 phút, nói lại trong 3 phút, rồi 2 phút. Bí từ thì nói vòng, không dừng lại tra.`],
+    ['4–3–2', `"${say}". Nói 4 phút, nói lại trong 3 phút, rồi 2 phút. Bí từ thì nói vòng, không dừng lại tra.`],
     ['Đóng vai', `${role}. Làm với AI giọng nói hoặc tự đóng cả hai vai. Dùng ít nhất 2 cụm của tuần.`],
     ['Gỡ chỗ bí', 'Xem lại những chỗ bí trong tuần. Tra, đặt 2 câu về mình cho mỗi ý, nói to, rồi đưa 3–5 cụm vào Anki.'],
     ['Trò chuyện thật', `Nói chuyện về "${topic}" với bạn bè, người nước ngoài hoặc AI giọng nói. Không chuẩn bị trước. Sau đó ghi lại 3 chỗ bị bí.`],
   ][wd];
-  return {id:'talk', s:'S', m: wd === 6 ? (p < 2 ? 15 : 20) : 10, t:`Giao tiếp: ${T[0]}`, d:`Tuần ${w}, ${topic}. ${T[1]}`};
+  return {id:'talk', s:'S', m: wd === 6 ? 15 : 10, t:`Nói: ${T[0].toLowerCase()}`, d:`Tuần ${w}, ${topic}. ${T[1]}`};
 }
-const weekTalks = mon => [0,1,2,3,4,5].filter(i => doneSet(addDays(mon, i)).has('talk') && !(S.days[addDays(mon, i)] || {}).tired).length;
+const weekTalks = mon => [0,1,2,3,4,5].filter(i => doneSet(addDays(mon, i)).has(isOld(addDays(mon, i)) ? 'talk' : 'q1') && !(S.days[addDays(mon, i)] || {}).tired).length;
 let planTab = 'ielts';
 const planSwitch = () => `<div class="seg" role="group" aria-label="Chọn lộ trình">${[['ielts','IELTS 7.5'],['talk','Giao tiếp']].map(([k, n]) => `<button data-plan="${k}" aria-pressed="${planTab===k}">${n}</button>`).join('')}</div>`;
 function talkView(){
@@ -207,7 +231,7 @@ function talkView(){
   return `${planSwitch()}<h1>Giao tiếp 24 tuần</h1>
   <p class="mut">${short(S.talk.start)} → ${short(end)} · ${fin ? 'đã xong 24 tuần' : `đang ở tuần ${w}/24`}</p>
   <div class="bar" style="margin:12px 0 6px"><i style="width:${fin ? 100 : (w-1)/TALK_WEEKS*100}%"></i></div>
-  <div class="card"><b>Mục tiêu thực tế</b><p style="font-size:15px">Tháng 4: B2 vững. Tháng 6: B2 cao, bắt đầu chạm C1. C1 ổn định thường cần thêm 6 tháng trở lên, trùng với đích Speaking 7.5 của bạn.</p></div>
+  <div class="card"><b>Mục tiêu thực tế</b><p style="font-size:15px">Tháng 4: B2 vững. Tháng 6: B2 cao, bắt đầu chạm C1. C1 ổn định thường cần thêm 6 tháng trở lên, gần với đích Speaking 7.0 ở cuối lộ trình IELTS.</p></div>
   ${fin ? '' : `<h2>Tuần này: ${esc(x[0])}</h2>
   <div class="card"><div class="row" style="justify-content:space-between"><b>Buổi giao tiếp tuần này</b><b style="text-align:right">${n}/6</b></div>
     <div class="bar" style="margin:8px 0 12px"><i style="width:${n/6*100}%;background:var(--ok)"></i></div>
@@ -219,13 +243,13 @@ function talkView(){
       <p class="mut">${g.w.map((y, k) => `Tuần ${i*4+k+1}: ${y[0]}`).join(' · ')}</p>
       <p style="font-size:15px"><b>Tự kiểm tra:</b> ${g.check}</p>
     </div></div>`).join('')}
-  <h2>Lịch tuần, 10 phút mỗi ngày</h2>
+  <h2>Lịch tuần</h2>
   <div class="card" style="font-size:15px"><ul class="ol">
     <li><b>T2:</b> học 4 cụm của tuần</li>
     <li><b>T3:</b> ${p < 3 ? 'tả mà không gọi tên' : 'một ý, ba cách nói'}</li>
     <li><b>T4:</b> nói 4–3–2</li><li><b>T5:</b> đóng vai</li><li><b>T6:</b> gỡ chỗ bí</li>
-    <li><b>T7:</b> trò chuyện thật (${p < 2 ? 15 : 20} phút)</li></ul>
-    <p class="mut">Việc này nằm trong tab Hôm nay và là phần thêm: bỏ một buổi không làm mất chuỗi ngày. Nếu chỉ có sức cho một buổi trong tuần, hãy giữ buổi T7.</p></div>`;
+    <li><b>T7:</b> trò chuyện thật</li></ul>
+    <p class="mut">Mỗi buổi 15 phút, chính là việc Nói trong tab Hôm nay: khoảng 10 phút giao tiếp và 1 câu IELTS Part 1.</p></div>`;
 }
 
 // ===== Điều hướng =====
@@ -252,7 +276,7 @@ function setupView(){
     <select id="bd">${[5,5.5,6,6.5].map(b => `<option ${b==S.band?'selected':''}>${b.toFixed(1)}</option>`).join('')}</select>
     <label for="mn">Thời gian học mỗi ngày</label>
     <select id="mn">${[[60,'Khoảng 1 tiếng'],[90,'Khoảng 1,5 tiếng'],[120,'Khoảng 2 tiếng']].map(([v,n]) => `<option value="${v}" ${v==S.mins?'selected':''}>${n}</option>`).join('')}</select>
-    <p class="mut" style="margin-top:12px">Mục tiêu: IELTS 7.5 trong 12 tháng, kiểm tra ở tháng 6 và tháng 9.</p>
+    <p class="mut" style="margin-top:12px">Mục tiêu: IELTS 7.5 trong 12 tháng, kiểm tra ở tháng 3, 6 và 9.</p>
     <button class="btn pri" style="width:100%;margin-top:10px">Bắt đầu</button>
   </form>`;
 }
@@ -272,7 +296,7 @@ function todayView(){
   const wb = weekBlocks(monday(s)), bt = blockTarget(p), xl = day.xl || 0;
   const doneMin = list.filter(x => done.has(x.id)).reduce((a, x) => a + x.m, 0), allMin = list.reduce((a, x) => a + x.m, 0);
   let banner = '';
-  if (s === t && counted(t)) banner = `<div class="banner ok"><b>Xong phần cam kết hôm nay.</b> ${list.length > 3 && !done.has('block') ? 'Còn sức thì làm thêm khối học sâu để lấy thêm XP.' : 'Nghỉ ngơi thôi.'}</div>`;
+  if (s === t && counted(t)) banner = `<div class="banner ok"><b>Xong phần cam kết hôm nay.</b> ${list.some(x => x.id === 'block') && !done.has('block') ? 'Còn sức thì làm thêm khối học sâu để lấy thêm XP.' : 'Nghỉ ngơi thôi.'}</div>`;
   else if (s === t && base() < t && dow(y) !== 0 && !counted(y)) banner = `<div class="banner"><b>Hôm qua bạn nghỉ.</b> Không sao, chỉ đừng nghỉ 2 ngày liền. Mệt thì bật "Ngày mệt", 5 phút là đủ.</div>`;
   const canPrev = diffDays(s, t) < 3 && s > base(), canNext = s < t;
   return `<div class="top"><div>
@@ -297,7 +321,7 @@ function todayView(){
   ${s !== t ? `<p class="mut">Bạn đang xem ${vnDate(s)}. Có thể tick bù việc đã làm trong 3 ngày gần nhất.</p>` : ''}`;
 }
 function taskHTML(x, d, i){
-  const core = CORE.some(c => c.id === x.id) || TIRED.some(c => c.id === x.id);
+  const core = [...CORE, ...OLD_CORE, ...TIRED].some(c => c.id === x.id);
   return `<div class="task ${d?'done':''} ${openTask===x.id?'open':''}">
     <button class="chk" data-tick="${x.id}" aria-label="Đánh dấu xong: ${esc(x.t)}">${d?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L19 7"/></svg>':''}</button>
     <div style="flex:1" data-open="${x.id}" role="button" tabindex="0">
@@ -325,21 +349,19 @@ function planView(){
       <div class="tg">${['L','R','W','S'].map(k => `<span>${SK[k]} ${ph.tg[k].toFixed(1)}</span>`).join('')}<span><b>Overall ${ph.tg.O.toFixed(1)}</b></span></div>
     </div></div>`; }).join('')}
   <h2>Mốc kiểm tra</h2>
-  <div class="card"><b>Tháng 6 · ${short(monthAt(6))}</b><p class="mut">Thi thử đầy đủ. Mục tiêu overall 6.5. Chậm hơn mốc thì dồn thêm thời gian cho kỹ năng yếu nhất.</p></div>
-  <div class="card"><b>Tháng 9 · ${short(monthAt(9))}</b><p class="mut">Thi thử đầy đủ. Mục tiêu overall 7.0. Nếu 2 lần thi thử liên tiếp đạt 7.5 thì đăng ký thi thật.</p></div>
+  ${CHECKS.map(m => `<div class="card"><b>Tháng ${m} · ${short(monthAt(m))}</b><p class="mut">Thi thử đầy đủ. Mục tiêu overall ${PHASES[m/3 - 1].tg.O.toFixed(1)}. Chậm hơn mốc thì dồn khối thêm cho kỹ năng yếu nhất.</p></div>`).join('')}
   <h2>Lịch tuần</h2>
   <div class="card" style="font-size:15px">
-    <p><b>Mỗi ngày (cam kết, 35 phút):</b> nghe và chép chính tả, shadowing, nói 1 câu hỏi mới, Anki 5 phút.</p>
-    <p><b>Khối thêm, mục tiêu ${blockTarget(p)} khối mỗi tuần:</b></p>
+    <p><b>Mỗi ngày (cam kết, 35 phút, 3 việc):</b> nghe, chép và nhại lại 15 phút; nói 15 phút; Anki 5 phút.</p>
+    <p><b>Khối thêm, ${blockTarget(p)} khối mỗi tuần:</b></p>
     <ul class="ol">${[
-      ['T2', ['Speaking Part 1','Speaking Part 1 + 3','Thi thử Speaking','Thi thử Speaking'][p]],
-      ['T3', p === 3 ? 'Ôn lỗi sai' : 'Listening qua video'],
-      ['T4', p === 0 ? 'Nghe kỹ Section 3–4' : 'Nghe kỹ / đề Reading (xen kẽ tuần)'],
-      ['T5', 'Speaking Part 2'],
-      ['T6', p === 0 ? 'Reading / dịch ngược Writing (xen kẽ)' : p === 1 ? 'Writing Task 2 / Task 1 (xen kẽ)' : 'Writing Task 1 + 2 (60 phút)'],
+      p === 0 ? null : ['T2', p === 1 ? 'Đề Reading' : 'Chữa Reading thứ 7'],
+      ['T3', 'Chữa Listening thứ 7'],
+      ['T5', ['Speaking Part 2','Speaking Part 2 + 3','Thi thử Speaking','Thi thử Speaking'][p]],
+      ['T6', p === 0 ? 'Reading 1 passage (từ tuần 8 viết thêm 1 đoạn)' : p === 1 ? 'Writing Task 2 / Task 1 (xen kẽ)' : 'Writing Task 1 + 2 (60 phút)'],
       ['T7', p >= 2 ? 'Thi thử Listening + Reading' : 'Đề Listening Cam'],
-    ].map(([d, x]) => `<li><b>${d}:</b> ${x}</li>`).join('')}</ul>
-    <p class="mut">Tuần 1–2 khối thêm chỉ 30 phút. Khoảng 70% thời gian dành cho Nghe và Nói. Thứ 7 sau mốc tháng 3, 6, 9 là buổi thi thử đầy đủ.</p>
+    ].filter(Boolean).map(([d, x]) => `<li><b>${d}:</b> ${x}</li>`).join('')}</ul>
+    <p class="mut">${p === 0 ? 'T2 và T4' : 'T4'} không có khối thêm, dùng để nghỉ hoặc làm bù. Nếu bận, ưu tiên T7 và T3: làm đề rồi chữa là cặp việc giúp Listening tăng nhiều nhất.</p>
   </div>`;
 }
 
@@ -370,14 +392,14 @@ function reportView(){
   else if (W.pct >= 80) verdict = 'Đúng tiến độ';
   else if (W.pct >= 50) verdict = 'Hơi chậm';
   else verdict = 'Cần điều chỉnh';
-  if (W.active && W.pct < 50) tip.push('Tuần sau chỉ giữ phần cam kết 30 phút mỗi ngày. Làm đều quan trọng hơn làm nhiều.');
+  if (W.active && W.pct < 50) tip.push('Tuần sau chỉ giữ phần cam kết 35 phút mỗi ngày. Làm đều quan trọng hơn làm nhiều.');
   const tiredN = [...Array(7)].filter((_, i) => (S.days[addDays(mon, i)] || {}).tired).length;
   if (tiredN >= 3) tip.push(`Có ${tiredN} ngày mệt. Thử học vào buổi sáng, hoặc giảm thời gian học trong Cài đặt.`);
   if (known.length && known[0].gap > 0) tip.push(`Kỹ năng cần ưu tiên: ${SK[known[0].k]} (đang ${known[0].v.toFixed(1)}, mốc giai đoạn ${tg[known[0].k].toFixed(1)}).`);
   const wbk = weekBlocks(mon), btg = blockTarget(p);
-  if (W.active >= 5 && wbk < btg) tip.push(`Tuần này làm ${wbk}/${btg} khối thêm. Các khối thêm là phần quyết định band, thử cố định giờ cho chúng (ví dụ 19:30 các ngày T2–T5).`);
+  if (W.active >= 5 && wbk < btg) tip.push(`Tuần này làm ${wbk}/${btg} khối thêm. Các khối thêm là phần quyết định band, thử cố định giờ cho chúng (ví dụ 19:30 các ngày T3, T5, T6).`);
   const tot = Object.values(W.mins).reduce((a, b) => a + b, 0);
-  if (tot >= 60 && (W.mins.L + W.mins.S) / tot < 0.6) tip.push('Nghe và Nói đang dưới 60% thời gian học. Tuần sau ưu tiên các khối Listening và Speaking.');
+  if (tot >= 60 && (W.mins.L + W.mins.S) / tot < 0.5) tip.push('Nghe và Nói đang dưới một nửa thời gian học. Tuần sau ưu tiên các khối Listening và Speaking.');
   if (!S.scores.some(x => x.d >= mon && x.d <= sun)) tip.push('Tuần này chưa ghi điểm nào. Ghi ít nhất 1 điểm Speaking lần 1 để theo dõi band thật.');
   if (W.active && W.pct >= 80 && !W.extra) tip.push('Bạn giữ cam kết rất đều. Tuần sau thử làm thêm 2–3 khối học sâu.');
   if (W.active && W.pct >= 80 && !tip.length) tip.push(`Giữ nhịp này. Tuần này đã làm thêm ${W.extra} khối học sâu.`);
@@ -510,7 +532,7 @@ document.addEventListener('click', async e => {
   if (b.id === 'copyurl') { b.textContent = (await copy(location.href.split('#')[0])) ? 'Đã sao chép địa chỉ' : location.href.split('#')[0]; return; }
   if (b.id === 'backup') { const code = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); b.textContent = (await copy(code)) ? 'Đã sao chép mã. Cất vào Ghi chú nhé' : 'Không sao chép được'; return; }
   if (b.id === 'restore') {
-    try { const o = JSON.parse(decodeURIComponent(escape(atob($('#rs').value.trim())))); if (!o || !o.days || !o.start) throw 0; S = o; ensureTalk(); save(); flash('Đã khôi phục tiến độ.'); render(); }
+    try { const o = JSON.parse(decodeURIComponent(escape(atob($('#rs').value.trim())))); if (!o || !o.days || !o.start) throw 0; S = o; migrate(); save(); flash('Đã khôi phục tiến độ.'); render(); }
     catch { flash('Mã không đúng. Kiểm tra lại đã dán đủ chưa.'); }
   }
 });
@@ -522,7 +544,7 @@ document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target.id;
   if (f === 'setup' || f === 'cfg') {
     S.start = $('#st').value || S.start; S.band = +$('#bd').value; S.mins = +$('#mn').value;
-    if (f === 'setup') { S.setup = true; S.since = today(); if (!S.scores.length) S.scores.push({id:'s0', d:'2026-12-17', k:'S', b:5.5, n:'Full test (lần 1)'}); }
+    if (f === 'setup') { S.setup = true; S.since = today(); migrate(); }
     save(); if (f === 'cfg') { render(); flash('Đã lưu.'); } else render();
   }
   if (f === 'score') { S.scores.push({id: 's' + Date.now(), d: today(), k: $('#sk').value, b: +$('#sb').value, n: $('#sn').value.trim().slice(0, 80)}); save(); render(); flash('Đã lưu điểm.'); }

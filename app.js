@@ -122,7 +122,30 @@ function migrate(){
   save();
 }
 const weekBlocks = mon => [0,1,2,3,4,5].filter(i => doneSet(addDays(mon, i)).has('block')).length;
-function tasksFor(s){
+// ===== Ngày cày: việc thêm khi nhiều năng lượng =====
+const isBoost = id => /^x[LRWS]$/.test(id);
+// Chọn 3 kỹ năng cách mốc xa nhất; kỹ năng trùng với khối thêm hôm đó xếp cuối.
+function boostPick(s){
+  const tg = PHASES[phaseIdx(s)].tg, b = dow(s) ? blockFor(s) : null;
+  return ['L','S','W','R'].map((k, i) => { const l = latest(k, s); return {k, v: (l ? tg[k] - l.b : 0) - i*0.01 - (b && b.s === k ? 5 : 0)}; })
+    .sort((a, b) => b.v - a.v).slice(0, 3).map(x => x.k);
+}
+function boostTask(k, s){
+  const n = Object.keys(S.days).filter(d => d < s && (S.days[d].done || []).includes('x' + k)).length, c = Math.floor(n/4), tt = n%4 + 1;
+  const B = {
+    L: {m:45, t: c < 6 ? `Listening: Cam ${10-c} Test ${tt}, Section 3–4` : 'Listening: Section 3–4 của 1 đề chưa làm', d:'Làm 15 phút như thi thật rồi chấm. 30 phút còn lại chữa kỹ: nghe lại câu sai, chép câu chứa đáp án, shadowing 3 lần.'},
+    S: {m:30, t:'Speaking: 1 đề Part 2 + 3 câu Part 3', d:`Chuyện về ${P2C[n % P2C.length]}. Nói một lượt và ghi âm, nghe lại, sửa 2 lỗi, rồi nói lại cả bài.`},
+    W: {m:45, t:`Writing Task 2: ${T2[n % T2.length]}`, d:'Lập dàn ý cho 2 đề (10 phút), chọn 1 đề viết mở bài và 1 đoạn thân bài (25 phút), sửa lỗi và viết lại câu yếu (10 phút).'},
+    R: {m:30, t: c < 4 ? `Reading: Cam ${8-c} Test ${tt}, Passage 3` : 'Reading: 1 Passage 3 chưa làm', d:'Làm trong 20 phút. 10 phút chữa câu sai và gạch từ đồng nghĩa.'},
+  }[k];
+  return {...B, id:'x' + k, s:k};
+}
+function boostFor(s){
+  const d = S.days[s] || {}, done = d.done || [];
+  return (d.boost || []).filter(k => (d.cay && !d.tired) || done.includes('x' + k)).map(k => boostTask(k, s));
+}
+function tasksFor(s){ return [...baseTasks(s), ...boostFor(s)]; }
+function baseTasks(s){
   const day = S.days[s] || {};
   if (dow(s) === 0) return [{id:'review', t:'Xem báo cáo tuần', m:5, s:'-', d:'Mở tab Báo cáo, đọc kết luận và chọn 1 điều cần sửa cho tuần sau. Hôm nay là ngày nghỉ.'}];
   if (day.tired) return TIRED;
@@ -139,9 +162,9 @@ function counted(s){ // ngày được tính vào chuỗi
 function xpOf(s){
   const d = S.days[s]; if (!d) return 0;
   const done = new Set(d.done || []);
-  const list = dow(s) === 0 ? tasksFor(s) : (d.tired ? TIRED : [...coreOf(s), isOld(s) ? talkFor(s) : null, blockFor(s)].filter(Boolean));
+  const list = dow(s) === 0 ? tasksFor(s) : (d.tired ? [...TIRED, ...boostFor(s)] : [...coreOf(s), isOld(s) ? talkFor(s) : null, blockFor(s), ...boostFor(s)].filter(Boolean));
   let x = 0;
-  list.forEach(t => { if (done.has(t.id)) x += d.tired ? 5 : t.m; });
+  list.forEach(t => { if (done.has(t.id)) x += d.tired && !isBoost(t.id) ? 5 : t.m; });
   if (counted(s) && !d.tired && dow(s) !== 0) x += 10;
   x += Math.round((d.xl || 0) / 3);
   return x;
@@ -315,6 +338,8 @@ function todayView(){
     <div class="bar" style="margin-top:8px"><i style="width:${Math.min(100, wb/bt*100)}%;background:var(--ok)"></i></div>
     <p class="mut" style="margin-top:6px">${wb >= bt ? 'Đạt mục tiêu tuần. Rất tốt!' : `Còn ${bt - wb} khối nữa để đạt mục tiêu tuần.`}</p></div>
   ${dow(s) !== 0 ? `<label class="switch"><span><b>Ngày mệt</b><br><span class="mut">Chỉ 2 việc nhỏ, vẫn giữ chuỗi</span></span><input type="checkbox" id="tired" ${day.tired?'checked':''}></label>` : ''}
+  ${day.tired ? '' : `<label class="switch"><span><b>Ngày cày</b><br><span class="mut">${[1,2].every(k => (S.days[addDays(s, -k)] || {}).cay) ? 'Bạn đã cày 2 ngày liền. Hôm nay nên học nhẹ cho lại sức' : 'Thêm 3 việc cho kỹ năng cần nhất'}</span></span><input type="checkbox" id="cay" ${day.cay?'checked':''}></label>`}
+  ${day.cay && !day.tired ? '<p class="mut">Làm lần lượt từ trên xuống, xong 1–2 việc cày đã rất tốt. Cứ 45 phút nghỉ 10 phút, mệt thì dừng. Không làm hết cũng không mất gì.</p>' : ''}
   <div id="list">${list.map((x, i) => taskHTML(x, done.has(x.id), i)).join('')}</div>
   <div class="card"><b>Nghe thêm lúc rảnh tay</b><p class="mut">Podcast, YouTube khi đi đường hay nấu ăn. Cứ 3 phút được 1 XP.</p>
     <div class="row" style="margin-top:8px"><button class="btn" data-xl="15">+15 phút</button><button class="btn" data-xl="30">+30 phút</button>${xl ? `<button class="btn" data-xl="-15" aria-label="Bớt 15 phút">−15</button>` : ''}</div>
@@ -327,7 +352,7 @@ function taskHTML(x, d, i){
     <button class="chk" data-tick="${x.id}" aria-label="Đánh dấu xong: ${esc(x.t)}">${d?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L19 7"/></svg>':''}</button>
     <div style="flex:1" data-open="${x.id}" role="button" tabindex="0">
       <div class="tt">${esc(x.t)}</div>
-      <div class="tm">${x.m} phút${x.s && SK[x.s] ? ' · ' + SK[x.s] : ''}${core && dow(viewDay) !== 0 ? ' · <span style="color:var(--acc)">cam kết</span>' : (x.id === 'block' || x.id === 'talk' ? ' · thêm' : '')}</div>
+      <div class="tm">${x.m} phút${x.s && SK[x.s] ? ' · ' + SK[x.s] : ''}${core && dow(viewDay) !== 0 ? ' · <span style="color:var(--acc)">cam kết</span>' : (x.id === 'block' || x.id === 'talk' ? ' · thêm' : isBoost(x.id) ? ' · ngày cày' : '')}</div>
       <div class="td">${esc(x.d)}</div>
     </div></div>`;
 }
@@ -381,8 +406,8 @@ function weekStats(mon){
     const s = addDays(mon, i); if (s > t || s < base()) continue;
     if (s === t && !counted(s) && !doneSet(s).size) continue;
     const dset = doneSet(s); const list = tasksFor(s);
-    if (dow(s) !== 0) { active++; planned += list.filter(x => x.id !== 'block' && x.id !== 'talk').length; }
-    list.forEach(x => { if (dset.has(x.id)) { if (dow(s) !== 0 && x.id !== 'block' && x.id !== 'talk') done++; if (x.id === 'block') extra++; if (mins[x.s] !== undefined) mins[x.s] += x.m; } });
+    if (dow(s) !== 0) { active++; planned += list.filter(x => x.id !== 'block' && x.id !== 'talk' && !isBoost(x.id)).length; }
+    list.forEach(x => { if (dset.has(x.id)) { if (dow(s) !== 0 && x.id !== 'block' && x.id !== 'talk' && !isBoost(x.id)) done++; if (x.id === 'block') extra++; if (mins[x.s] !== undefined) mins[x.s] += x.m; } });
     if (dow(s) !== 0 && counted(s)) days++;
     mins.L += (S.days[s] || {}).xl || 0;
   }
@@ -468,7 +493,7 @@ function goldWeeks(){ let n = 0; const t = today(); for (let m = monday(base());
 function rewardView(){
   const st = streakInfo(), xp = totalXP(), lv = Math.floor(xp/300) + 1;
   return `<p class="mut">Cấp ${lv} · ${xp} XP · chuỗi dài nhất ${st.best} ngày</p><h1>Phần thưởng</h1>
-  <p class="mut">Việc cam kết: 1 phút = 1 XP, xong cả phần cam kết +10 XP. Ngày mệt: 5 XP mỗi việc. Mỗi tuần được bỏ lỡ 1 ngày mà không mất chuỗi.</p>
+  <p class="mut">Việc cam kết: 1 phút = 1 XP, xong cả phần cam kết +10 XP. Ngày mệt: 5 XP mỗi việc. Ngày cày: 1 phút = 1 XP. Mỗi tuần được bỏ lỡ 1 ngày mà không mất chuỗi.</p>
   <h2>Phần thưởng của bạn</h2>
   ${S.rewards.map(r => { const ok = xp >= r.xp, c = S.claimed[r.id];
     return `<div class="rw"><div><b>${esc(r.name)}</b><div class="mut">${r.xp} XP${c ? ' · đã nhận ' + short(c) : ok ? ' · đã mở khóa' : ' · còn ' + (r.xp - xp) + ' XP'}</div></div>
@@ -545,7 +570,8 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.open) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('change', e => {
-  if (e.target.id === 'tired') { const day = S.days[viewDay] || (S.days[viewDay] = {done:[]}); day.tired = e.target.checked; save(); render(); }
+  if (e.target.id === 'tired') { const day = S.days[viewDay] || (S.days[viewDay] = {done:[]}); day.tired = e.target.checked; if (day.tired) day.cay = false; save(); render(); }
+  if (e.target.id === 'cay') { const day = S.days[viewDay] || (S.days[viewDay] = {done:[]}); day.cay = e.target.checked; if (day.cay && !day.boost) day.boost = boostPick(viewDay); save(); const y = window.scrollY; render(); window.scrollTo(0, y); }
 });
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target.id;

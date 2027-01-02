@@ -33,9 +33,9 @@ function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} 
 // ===== Lộ trình =====
 const PHASES = [
   {n:'Xây nền', from:0, tg:{L:6.5,R:7.0,W:6.0,S:6.0,O:6.5}, goal:'Chữa kỹ Listening mỗi tuần, hết bí từ khi nói. Mỗi tuần viết 1 đoạn Task 2.'},
-  {n:'Tăng tốc', from:3, tg:{L:7.0,R:7.0,W:6.5,S:6.5,O:7.0}, goal:'Mỗi tuần 1 đề Listening và 1 đề Reading, đều có buổi chữa lỗi. Mỗi tuần viết 1 bài Writing và viết lại sau khi chấm. Speaking thêm Part 3.'},
-  {n:'Luyện đề', from:6, tg:{L:7.5,R:7.5,W:6.5,S:6.5,O:7.0}, goal:'Mỗi tuần 1 đề Listening + Reading liền nhau, 1 bài nói đủ 3 phần, 1 bài viết 60 phút và viết lại sau khi chấm.'},
-  {n:'Về đích', from:9, tg:{L:8.0,R:8.0,W:7.0,S:7.0,O:7.5}, goal:'Giữ nhịp luyện đề, chỉ sửa lỗi lặp lại. Hai lần thi thử liên tiếp đạt overall 7.5 và không kỹ năng nào dưới 7.0 thì đăng ký thi.'},
+  {n:'Tăng tốc', from:3, tg:{L:7.0,R:7.5,W:6.5,S:6.5,O:7.0}, goal:'Mỗi tuần 1 đề Listening và 1 đề Reading, đều có buổi chữa lỗi. Mỗi tuần viết 1 bài Writing và viết lại sau khi chấm. Speaking thêm Part 3.'},
+  {n:'Luyện đề', from:6, tg:{L:8.0,R:8.0,W:6.5,S:6.5,O:7.5}, goal:'Mỗi tuần 1 đề Listening + Reading liền nhau, 1 bài nói đủ 3 phần, 1 bài viết 60 phút và viết lại sau khi chấm.'},
+  {n:'Về đích', from:9, tg:{L:8.5,R:8.5,W:7.5,S:7.5,O:8.0}, goal:'Luyện đến mức an toàn, cao hơn điểm cần khoảng 0.5 band, để hôm thi có tụt vẫn đạt.'},
 ];
 const SK = {L:'Listening', R:'Reading', W:'Writing', S:'Speaking', O:'Overall', V:'Từ vựng'};
 const monthAt = m => { const d = parse(S.start); d.setMonth(d.getMonth()+m); return ymd(d); };
@@ -232,7 +232,7 @@ function talkView(){
   return `${planSwitch()}<h1>Giao tiếp 24 tuần</h1>
   <p class="mut">${short(S.talk.start)} → ${short(end)} · ${fin ? 'đã xong 24 tuần' : `đang ở tuần ${w}/24`}</p>
   <div class="bar" style="margin:12px 0 6px"><i style="width:${fin ? 100 : (w-1)/TALK_WEEKS*100}%"></i></div>
-  <div class="card"><b>Mục tiêu thực tế</b><p style="font-size:15px">Tháng 4: B2 vững. Tháng 6: B2 cao, bắt đầu chạm C1. C1 ổn định thường cần thêm 6 tháng trở lên, gần với đích Speaking 7.0 ở cuối lộ trình IELTS.</p></div>
+  <div class="card"><b>Mục tiêu thực tế</b><p style="font-size:15px">Tháng 4: B2 vững. Tháng 6: B2 cao, bắt đầu chạm C1. C1 ổn định thường cần thêm 6 tháng trở lên, gần với đích Speaking ở cuối lộ trình IELTS.</p></div>
   ${fin ? '' : `<h2>Tuần này: ${esc(x[0])}</h2>
   <div class="card"><div class="row" style="justify-content:space-between"><b>Buổi giao tiếp tuần này</b><b style="text-align:right">${n}/6</b></div>
     <div class="bar" style="margin:8px 0 12px"><i style="width:${n/6*100}%;background:var(--ok)"></i></div>
@@ -351,6 +351,11 @@ function planView(){
     </div></div>`; }).join('')}
   <h2>Mốc kiểm tra</h2>
   ${CHECKS.map(m => `<div class="card"><b>Tháng ${m} · ${short(monthAt(m))}</b><p class="mut">Thi thử đầy đủ. Mục tiêu overall ${PHASES[m/3 - 1].tg.O.toFixed(1)}. Chậm hơn mốc thì dồn khối thêm cho kỹ năng yếu nhất.</p></div>`).join('')}
+  <h2>Khi nào đăng ký thi</h2>
+  <div class="card" style="font-size:15px">
+    <p><b>Mức an toàn:</b> 2 lần thi thử liên tiếp overall 8.0, Writing và Speaking 7.5. Hôm thi tụt 0.5 mỗi kỹ năng vẫn đạt.</p>
+    <p><b>Mức vừa đủ:</b> overall 7.5, không kỹ năng nào dưới 7.0. Thi được, nhưng chỉ cần tụt nhẹ là hụt.</p>
+    <p class="mut">Chỉ tính đề chưa làm, đúng giờ, không dừng. Writing và Speaking phải do người thật chấm.</p></div>
   <h2>Lịch tuần</h2>
   <div class="card" style="font-size:15px">
     <p><b>Mỗi ngày (cam kết, 35 phút, 3 việc):</b> nghe, chép và nhại lại 15 phút; nói 15 phút; Anki 5 phút.</p>

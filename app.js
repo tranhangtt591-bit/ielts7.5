@@ -63,8 +63,6 @@ const P2C = ['một người (dùng chuyện về Chanh)','một nơi chốn','m
 const T2 = ['Opinion (agree/disagree)','Discussion (both views)','Advantages/disadvantages','Problem/solution','Two-part question'];
 const T1 = ['Line graph','Bar chart','Pie chart','Table','Map','Process'];
 const SRC = ['BBC 6 Minute English','TED-Ed','một đoạn trong đề Cam đã làm','podcast hoặc kênh YouTube bạn thích'];
-const camL = w => w > 40 ? 'một đề Cam bạn chưa làm' : `Cam ${11 + Math.floor((w-1)/4)} Test ${(w-1)%4 + 1}`;
-const camR = w => { const k = Math.max(0, w - 14); return `Cam ${11 + Math.floor(k/4)} Test ${k%4 + 1}`; };
 const CHECKS = [3, 6, 9];
 const blockTarget = p => p === 0 ? 4 : 6;
 function coreFor(s){
@@ -74,7 +72,6 @@ function coreFor(s){
 }
 // Gửi bài cho người thật chấm: mỗi tháng 1 lần ở giai đoạn 1, 2 lần từ giai đoạn 2.
 const humanWeek = s => { const d = parse(s).getDate(); return d <= 7 || (phaseIdx(s) > 0 && d >= 15 && d <= 21); };
-const passage = w => w > 12 ? 'Cam 9 Test 1, Passage 1' : `Cam 10 Test ${Math.floor((w-1)/3) + 1}, Passage ${(w-1)%3 + 1}`;
 function blockFor(s){
   if (isOld(s)) return oldBlock(s);
   const p = phaseIdx(s), w = Math.max(1, weekNo(s)), wd = dow(s);
@@ -84,7 +81,7 @@ function blockFor(s){
     return {id:'block', s:'O', m:150, t:`Thi thử mốc tháng ${m}`, d:`Làm đề đầy đủ như thi thật: Listening, Reading, Writing (Speaking làm hôm sau). Ghi điểm từng kỹ năng và Overall ở tab Báo cáo. Mục tiêu overall ${PHASES[m/3 - 1].tg.O.toFixed(1)}.`}; }
   const B = {
     1: p === 0 ? null
-      : p === 1 ? {s:'R', m:60, t:`Đề Reading: ${camR(w)}`, d:'Làm 60 phút như thi thật, chấm và ghi điểm. Chọn 5 câu sai, tìm lại đoạn chứa đáp án và gạch từ đồng nghĩa (paraphrase).'}
+      : p === 1 ? {s:'R', m:60, t:'Đề IELTS Reading', d:'Tự chọn 1 đề chưa làm. Làm 60 phút như thi thật, chấm và ghi điểm. Chọn 5 câu sai, tìm lại đoạn chứa đáp án và gạch từ đồng nghĩa (paraphrase).'}
       : {s:'R', t:'Chữa Reading thứ 7', d:'Với mỗi câu sai của đề thứ 7: tìm đoạn chứa đáp án, gạch từ đồng nghĩa, ghi lý do sai. Xong thì làm lại các câu đó.'},
     2: {s:'L', t:'Chữa Listening thứ 7', d:'Mở lại đề thứ 7 tuần trước, ưu tiên Section 3–4. Với mỗi câu sai: nghe lại, chép đúng câu chứa đáp án, ghi lý do sai (không nghe ra âm, không hiểu từ hay bị bẫy), rồi shadowing câu đó 3 lần.'},
     4: p === 0 ? {s:'S', t:'Speaking Part 2: 1 câu chuyện', d:`Chuyện về ${P2C[(w-1) % P2C.length]}. Ghi khung 5 ý, nói 2 phút, sửa 2 lỗi, rồi luyện 4–3–2.${human('1 bài nói')}`}
@@ -92,13 +89,13 @@ function blockFor(s){
       : {s:'S', t:'Speaking: thi thử đủ 3 phần', d:`Bốc đề chưa luyện, nói liền 12–14 phút và ghi âm. Ghi điểm lần 1, chọn 2 lỗi để sửa rồi nói lại.${human('bản ghi âm')}`},
     3: p === 0 ? null : {s:'W', m:30, t:'Viết lại bài Writing', d:'Lấy bài T6 tuần trước đã được chấm. Viết lại 2 đoạn yếu nhất, sửa hết lỗi ngữ pháp, thay từ lặp. Ghi 2 lỗi hay gặp để tránh ở bài sau.'},
     5: p === 0
-        ? {s:'W', t:'Reading 1 passage + viết 1 đoạn', d:`${passage(w)}, 20 phút. Sau đó viết 1 đoạn thân bài Task 2 dạng ${T2[w % T2.length]} trong 20 phút, sửa 2 lỗi.${human('đoạn viết')}`}
+        ? {s:'W', t:'Reading 1 passage + viết 1 đoạn', d:`Tự chọn 1 passage chưa làm, 20 phút. Sau đó viết 1 đoạn thân bài Task 2 dạng ${T2[w % T2.length]} trong 20 phút, sửa 2 lỗi.${human('đoạn viết')}`}
       : p === 1 ? (w % 3 ? {s:'W', t:`Writing Task 2: ${T2[w % T2.length]}`, d:`Lập dàn ý 5 phút, viết 40 phút. Nhờ AI chấm 4 tiêu chí, viết lại đoạn yếu nhất.${human('bài viết')}`}
         : {s:'W', t:`Writing Task 1: ${T1[(w/3) % T1.length]}`, d:`Viết 20 phút: mở bài, tổng quan, 2 đoạn chi tiết. Thời gian còn lại nhờ AI chấm và viết lại phần tổng quan.${human('bài viết')}`})
       : {s:'W', m:60, t:'Writing: Task 1 + Task 2 (60 phút)', d:`Task 1: ${T1[w % T1.length]}. Task 2: ${T2[w % T2.length]}. Viết đúng 60 phút, nhờ chấm, ghi điểm Writing.${human('bài viết')}`},
     6: p >= 2
-      ? {s:'O', m:100, t:`Thi thử Listening + Reading: ${camL(w)}`, d:'Làm như thi thật, chấm và ghi điểm từng kỹ năng. T2 chữa Reading, T3 chữa Listening.'}
-      : {s:'L', m:45, t:`Đề Listening: ${camL(w)}`, d:'Làm một lượt như thi thật, chấm và ghi điểm. Đánh dấu câu sai, để T3 chữa kỹ.'},
+      ? {s:'O', m:100, t:'Đề IELTS Listening + Reading', d:'Tự chọn 1 đề chưa làm. Làm như thi thật, chấm và ghi điểm từng kỹ năng. T2 chữa Reading, T3 chữa Listening.'}
+      : {s:'L', m:45, t:'Đề IELTS Listening', d:'Tự chọn 1 đề chưa làm. Làm một lượt như thi thật, chấm và ghi điểm. Đánh dấu câu sai, để T3 chữa kỹ.'},
   }[wd];
   return B ? {...B, id:'block', m: B.m || len} : null;
 }
@@ -108,7 +105,7 @@ const coreOf = s => isOld(s) ? OLD_CORE : CORE;
 function oldBlock(s){
   const w = weekNo(s), len = w <= 2 ? 30 : ({60:30, 90:45, 120:60})[S.mins] || 45;
   const B = [null, ['S','Speaking Part 1: 3 câu, 3 vòng'], ['L','Listening: 1 video 5–10 phút'], ['L','Nghe kỹ: Section 3–4'], ['S','Speaking Part 2: 1 câu chuyện'],
-    w % 2 ? ['R','Reading: 1 bài đọc bấm giờ'] : ['W','Writing: dịch ngược bài mẫu'], ['L',`Đề Listening: ${camL(w)}`]][dow(s)];
+    w % 2 ? ['R','Reading: 1 bài đọc bấm giờ'] : ['W','Writing: dịch ngược bài mẫu'], ['L','Đề IELTS Listening']][dow(s)];
   return B && {id:'block', s:B[0], t:B[1], d:'Khối học theo lộ trình cũ.', m: dow(s) === 6 ? 45 : len};
 }
 // Chuyển sang lộ trình mới một lần, không đụng đến dữ liệu cũ.
@@ -131,12 +128,12 @@ function boostPick(s){
     .sort((a, b) => b.v - a.v).slice(0, 3).map(x => x.k);
 }
 function boostTask(k, s){
-  const n = Object.keys(S.days).filter(d => d < s && (S.days[d].done || []).includes('x' + k)).length, c = Math.floor(n/4), tt = n%4 + 1;
+  const n = Object.keys(S.days).filter(d => d < s && (S.days[d].done || []).includes('x' + k)).length;
   const B = {
-    L: {m:45, t: c < 6 ? `Listening: Cam ${10-c} Test ${tt}, Section 3–4` : 'Listening: Section 3–4 của 1 đề chưa làm', d:'Làm 15 phút như thi thật rồi chấm. 30 phút còn lại chữa kỹ: nghe lại câu sai, chép câu chứa đáp án, shadowing 3 lần.'},
+    L: {m:45, t:'IELTS Listening: Section 3–4', d:'Tự chọn 1 đề chưa làm. Làm 15 phút như thi thật rồi chấm. 30 phút còn lại chữa kỹ: nghe lại câu sai, chép câu chứa đáp án, shadowing 3 lần.'},
     S: {m:30, t:'Speaking: 1 đề Part 2 + 3 câu Part 3', d:`Chuyện về ${P2C[n % P2C.length]}. Nói một lượt và ghi âm, nghe lại, sửa 2 lỗi, rồi nói lại cả bài.`},
     W: {m:45, t:`Writing Task 2: ${T2[n % T2.length]}`, d:'Lập dàn ý cho 2 đề (10 phút), chọn 1 đề viết mở bài và 1 đoạn thân bài (25 phút), sửa lỗi và viết lại câu yếu (10 phút).'},
-    R: {m:30, t: c < 4 ? `Reading: Cam ${8-c} Test ${tt}, Passage 3` : 'Reading: 1 Passage 3 chưa làm', d:'Làm trong 20 phút. 10 phút chữa câu sai và gạch từ đồng nghĩa.'},
+    R: {m:30, t:'IELTS Reading: Passage 3', d:'Tự chọn 1 passage chưa làm. Làm trong 20 phút. 10 phút chữa câu sai và gạch từ đồng nghĩa.'},
   }[k];
   return {...B, id:'x' + k, s:k};
 }
@@ -386,12 +383,12 @@ function planView(){
     <p><b>Mỗi ngày (cam kết, 35 phút, 3 việc):</b> nghe, chép và nhại lại 15 phút; nói 15 phút; Anki 5 phút.</p>
     <p><b>Khối thêm, ${blockTarget(p)} khối mỗi tuần:</b></p>
     <ul class="ol">${[
-      p === 0 ? null : ['T2', p === 1 ? 'Đề Reading' : 'Chữa Reading thứ 7'],
+      p === 0 ? null : ['T2', p === 1 ? 'Đề IELTS Reading' : 'Chữa Reading thứ 7'],
       ['T3', 'Chữa Listening thứ 7'],
       p === 0 ? null : ['T4', 'Viết lại bài Writing (30 phút)'],
       ['T5', ['Speaking Part 2','Speaking Part 2 + 3','Thi thử Speaking','Thi thử Speaking'][p]],
       ['T6', p === 0 ? 'Reading 1 passage + viết 1 đoạn' : p === 1 ? 'Writing (2 tuần Task 2, 1 tuần Task 1)' : 'Writing Task 1 + 2 (60 phút)'],
-      ['T7', p >= 2 ? 'Thi thử Listening + Reading' : 'Đề Listening Cam'],
+      ['T7', p >= 2 ? 'Đề IELTS Listening + Reading' : 'Đề IELTS Listening'],
     ].filter(Boolean).map(([d, x]) => `<li><b>${d}:</b> ${x}</li>`).join('')}</ul>
     <p class="mut">${p === 0 ? 'T2 và T4 không có khối thêm, dùng để nghỉ hoặc làm bù. ' : ''}Nếu bận, ưu tiên T7 và T3: làm đề rồi chữa là cặp việc giúp Listening tăng nhiều nhất.</p>
   </div>`;
